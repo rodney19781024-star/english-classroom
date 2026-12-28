@@ -1,0 +1,13 @@
+# Linux host. Keep the HTTPS site and TLS routing on the existing gateway.
+services:
+  livekit:
+    image: livekit/livekit-server:v1.14.1
+    command: ["--config", "/etc/livekit/room.yaml"]
+    network_mode: host
+    restart: unless-stopped
+    read_only: true
+    security_opt:
+      - no-new-privileges:true
+    volumes:
+      - ./livekit.yaml:/etc/livekit/room.yaml:ro
+      - ${CLASSROOM_KEY_FILE:?set an absolute path to the LiveKit key file}:/run/secrets/classroom-keys.yaml:ro

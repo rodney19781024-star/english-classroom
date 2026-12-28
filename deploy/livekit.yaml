@@ -1,0 +1,18 @@
+# Shared Linux test host. Only the local HTTPS proxy needs the signal port.
+port: 7880
+bind_addresses: ["127.0.0.1"]
+key_file: /run/secrets/classroom-keys.yaml
+token_revocation:
+  enabled: true
+rtc:
+  use_external_ip: true
+  tcp_port: 7881
+  udp_port: 7882
+turn:
+  enabled: true
+  bind_addresses: ["0.0.0.0"]
+  udp_port: 3478
+  relay_range_start: 50000
+  relay_range_end: 50999
+logging:
+  level: info

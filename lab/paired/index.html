@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <link rel="icon" href="data:," />
+    <title>山野探索 · LiveKit 本机课堂</title>
+    <link rel="stylesheet" href="/base.css" />
+    <link rel="stylesheet" href="/room.css" />
+    <script defer src="/livekit.js"></script>
+    <script defer src="/ui.js"></script>
+    <script defer src="/art.js"></script>
+    <script defer src="/rtc.js"></script>
+    <script defer src="/room.js"></script>
+  </head>
+  <body>
+    <header>
+      <div class="bar">
+        <div class="brand">
+          <span id="logo" class="logo"></span>
+          <div>
+            <h1 id="title">正在进入课堂</h1>
+            <small>第 6 课　山野探索 · 单词带背</small>
+          </div>
+        </div>
+        <div class="nav">
+          <span id="status" class="tag" role="status">正在连接</span>
+          <div id="tools" class="row"></div>
+        </div>
+      </div>
+    </header>
+    <main>
+      <div id="lesson" class="stack"></div>
+      <aside id="preview" hidden>
+        <div class="line frameBar">
+          <h2>学生端</h2>
+          <button class="small soft" data-action="detach">在新窗口打开 ↗</button>
+        </div>
+      </aside>
+    </main>
+    <div id="notice" role="status"></div>
+    <dialog id="modal">
+      <h2>结束本节体验课？</h2>
+      <p>两端都会关闭本课内容，不会记考勤或扣课。</p>
+      <div class="actions">
+        <button data-action="cancel">继续上课</button
+        ><button class="danger" data-action="finish">确认结束</button>
+      </div>
+    </dialog>
+  </body>
+</html>

@@ -1,0 +1,42 @@
+export const words = [
+  [
+    'explore',
+    'ɪkˈsplɔːr',
+    'v. 探索',
+    'We explore the forest together.',
+    ['照顾', '探索', '忘记', '改善'],
+    1,
+  ],
+  [
+    'journey',
+    'ˈdʒɜːrni',
+    'n. 旅行',
+    'Our journey begins at sunrise.',
+    ['旅行', '树木', '任务', '海洋'],
+    0,
+  ],
+  [
+    'discover',
+    'dɪˈskʌvər',
+    'v. 发现',
+    'We discover a lake in the valley.',
+    ['相信', '改变', '接受', '发现'],
+    3,
+  ],
+  [
+    'protect',
+    'prəˈtekt',
+    'v. 保护',
+    'We protect the animals in the forest.',
+    ['邀请', '离开', '保护', '反复'],
+    2,
+  ],
+  [
+    'improve',
+    'ɪmˈpruːv',
+    'v. 改善，提高',
+    'We improve our English by reading.',
+    ['提高', '探索', '忘记', '旅行'],
+    0,
+  ],
+];
