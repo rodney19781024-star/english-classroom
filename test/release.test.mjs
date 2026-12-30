@@ -35,6 +35,56 @@ test("production config requires secure signalling", () => {
     "wss://rtc.example.test",
   );
 });
+test("practice requires a fresh private turn and consent before microphone access", async () => {
+  const rtc = new LessonMedia({ url: "ws://127.0.0.1", key, secret });
+  const pupil = { identity: "s-one", teacher: false };
+  const teacher = { identity: "t-one", teacher: true };
+  const roster = new Set([pupil.identity]);
+  let attrs = {},
+    sources;
+  rtc.rpc.getParticipant = async () => ({ attributes: attrs });
+  rtc.rpc.updateParticipant = async (
+    channel,
+    id,
+    { attributes, permission },
+  ) => {
+    assert.equal(channel, "lesson-floor");
+    assert.equal(id, pupil.identity);
+    assert.equal(permission.canSubscribe, false);
+    attrs = attributes;
+    sources = permission.canPublishSources;
+  };
+  const visit = async () => "visit";
+  const invite = (mode) =>
+    rtc.control(
+      "lesson",
+      teacher,
+      "invite",
+      roster,
+      pupil.identity,
+      undefined,
+      visit,
+      mode,
+    );
+  const accept = (turn) =>
+    rtc.control("lesson", pupil, "accept", roster, undefined, turn, visit);
+  assert.ok(await invite("chorus"));
+  const first = attrs.turn;
+  assert.equal(sources.length, 1);
+  assert.equal(await invite("follow"), false);
+  assert.ok(await accept(first));
+  assert.equal(attrs.practice, "chorus");
+  assert.equal(sources.length, 2);
+  assert.ok(
+    await rtc.control("lesson", teacher, "mute", roster, pupil.identity),
+  );
+  assert.equal(attrs.practice, "");
+  assert.ok(await invite("follow"));
+  assert.equal(await accept(first), false);
+  assert.equal(sources.length, 1);
+  assert.ok(await accept(attrs.turn));
+  assert.equal(attrs.practice, "follow");
+});
 test("separate classroom channels and explicit public speaking grants", async () => {
   const room = media.room("tenant-A", "lesson");
   assert.notEqual(room, media.room("tenant-B", "lesson"));

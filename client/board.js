@@ -13,62 +13,297 @@ function element(name, attributes) {
     node.setAttribute(key, String(value));
   return node;
 }
-export function paintBoard(svg, lines) {
+// Break the explicitly projected text into fixed logical pages, so a mark
+// stays on its target despite different device sizes or system font settings.
+export function boardSections(text = "") {
+  const rows = [];
+  for (const paragraph of text.replace(/\r/g, "").split("\n")) {
+    let row = "",
+      used = 0;
+    for (const letter of paragraph) {
+      const size = letter.codePointAt(0) > 255 ? 2 : 1;
+      if (used + size > 56) {
+        rows.push(row);
+        used = 0;
+        row = "";
+      }
+      row += letter;
+      used += size;
+    }
+    rows.push(row);
+  }
+  const pages = [];
+  for (let i = 0; i < rows.length && pages.length < 500; i += 10)
+    pages.push(rows.slice(i, i + 10));
+  return pages;
+}
+function write(parent, value, x, y, size, color, maxWidth, center = false) {
+  const attrs = {
+    x,
+    y,
+    fill: color,
+    "font-size": size,
+    "font-family": "ui-monospace, Consolas, monospace",
+    "text-anchor": center ? "middle" : "start",
+    "xml:space": "preserve",
+  };
+  const estimated = Array.from(value).reduce(
+    (n, ch) => n + (ch.codePointAt(0) > 255 ? size : size * 0.61),
+    0,
+  );
+  if (estimated > 0) {
+    attrs.textLength = Math.min(maxWidth, estimated);
+    attrs.lengthAdjust = "spacingAndGlyphs";
+  }
+  const node = element("text", attrs);
+  node.textContent = value;
+  parent.append(node);
+}
+function backdrop(drawing, { background, slide, picture }) {
+  if (background?.kind === "figure") {
+    if (
+      picture &&
+      (/^data:image\/jpeg;base64,\/9j\//.test(picture) ||
+        picture.startsWith("blob:"))
+    ) {
+      drawing.append(
+        element("image", {
+          href: picture,
+          x: 0,
+          y: 0,
+          width: 1000,
+          height: 560,
+          preserveAspectRatio: "xMidYMid meet",
+        }),
+      );
+    } else
+      write(drawing, "图表加载中", 500, 274, 29, inkColors.navy, 880, true);
+  } else if (background?.kind === "slide" && slide) {
+    const lines = boardSections(slide.text)[background.section] ?? [];
+    if (lines.length === 1 && lines[0].length < 26 && slide.large)
+      write(drawing, lines[0], 500, 294, 74, inkColors.navy, 934, true);
+    else
+      lines.forEach((line, i) =>
+        write(drawing, line, 32, 52 + i * 50, 27, inkColors.navy, 932),
+      );
+  } else
+    for (let y = 80; y < 560; y += 80)
+      drawing.append(
+        element("line", {
+          x1: 0,
+          y1: y,
+          x2: 1000,
+          y2: y,
+          stroke: "#dce7f0",
+          "stroke-width": 1.5,
+        }),
+      );
+}
+export function paintBoard(svg, lines, options = {}) {
   svg.setAttribute("viewBox", "0 0 1000 560");
   const drawing = document.createDocumentFragment();
-  for (let y = 80; y < 560; y += 80) {
-    drawing.append(
-      element("line", {
-        x1: 0,
-        y1: y,
-        x2: 1000,
-        y2: y,
-        stroke: "#dce7f0",
-        "stroke-width": 1.5,
-      }),
-    );
-  }
-  for (const { points, width, color } of lines) {
+  backdrop(drawing, options);
+  for (const item of lines) {
+    const { points, width, color, tool = "pen" } = item;
     const ink = Object.hasOwn(inkColors, color)
       ? inkColors[color]
       : inkColors.navy;
-    if (points.length === 1) {
+    const [x, y] = points[0],
+      [u, v] = points.at(-1);
+    const stroke = tool === "marker" ? width * 4 : width;
+    const style = {
+      stroke: ink,
+      "stroke-width": stroke,
+      "stroke-linecap": "round",
+      "stroke-linejoin": "round",
+      opacity: tool === "marker" ? 0.28 : 1,
+      fill: "none",
+    };
+    if (tool === "text") {
+      if (item.covered)
+        drawing.append(
+          element("rect", {
+            x,
+            y: Math.max(0, y - 40),
+            width: 286,
+            height: 48,
+            rx: 5,
+            fill: ink,
+          }),
+        );
+      else
+        write(
+          drawing,
+          item.text,
+          x,
+          y,
+          width === 6 ? 29 : 40,
+          ink,
+          Math.max(1, 992 - x),
+        );
+    } else if (tool === "mask" || tool === "rectangle") {
+      drawing.append(
+        element("rect", {
+          ...style,
+          x: Math.min(x, u),
+          y: Math.min(y, v),
+          width: Math.abs(u - x),
+          height: Math.abs(v - y),
+          fill: tool === "mask" ? ink : "none",
+        }),
+      );
+    } else if (tool === "ellipse") {
+      drawing.append(
+        element("ellipse", {
+          ...style,
+          cx: (x + u) / 2,
+          cy: (y + v) / 2,
+          rx: Math.abs(u - x) / 2,
+          ry: Math.abs(v - y) / 2,
+        }),
+      );
+    } else if (tool === "line" || tool === "arrow") {
+      drawing.append(element("line", { ...style, x1: x, y1: y, x2: u, y2: v }));
+      if (tool === "arrow") {
+        const angle = Math.atan2(v - y, u - x);
+        const length = Math.min(Math.hypot(v - y, u - x) * 0.52, width * 4.5);
+        for (const offset of [-0.52, 0.52])
+          drawing.append(
+            element("line", {
+              ...style,
+              x1: u,
+              y1: v,
+              x2: u - length * Math.cos(angle + offset),
+              y2: v - length * Math.sin(angle + offset),
+            }),
+          );
+      }
+    } else if (points.length === 1)
       drawing.append(
         element("circle", {
-          cx: points[0][0],
-          cy: points[0][1],
-          r: width / 2,
+          cx: x,
+          cy: y,
+          r: stroke / 2,
           fill: ink,
+          opacity: style.opacity,
         }),
       );
-    } else {
+    else
       drawing.append(
         element("polyline", {
-          fill: "none",
-          stroke: ink,
-          "stroke-width": width,
-          "stroke-linecap": "round",
-          "stroke-linejoin": "round",
-          points: points.map(([x, y]) => x + "," + y).join(" "),
+          ...style,
+          points: points.map(([a, b]) => a + "," + b).join(" "),
         }),
       );
-    }
   }
   svg.replaceChildren(drawing);
 }
-
-export function showBoard(slot, board) {
-  if (!slot || slot.dataset.revision === (board?.revision ?? "")) return;
-  slot.dataset.revision = board?.revision ?? "";
-  if (!board?.lines?.length) {
+export function eraseIndex(lines, [x, y]) {
+  const dist = (a, b) => {
+    const [u, v] = a,
+      dx = b[0] - u,
+      dy = b[1] - v;
+    const f = Math.max(
+      0,
+      Math.min(1, ((x - u) * dx + (y - v) * dy) / (dx * dx + dy * dy || 1)),
+    );
+    return Math.hypot(u + dx * f - x, v + dy * f - y);
+  };
+  for (let i = lines.length - 1; i >= 0; i--) {
+    const { points, tool, width, text } = lines[i],
+      tolerance = 14 + width;
+    const [a, b] = points[0],
+      [u, v] = points.at(-1);
+    if (tool === "text") {
+      if (
+        y >= b - 45 &&
+        y <= b + 10 &&
+        x >= a - 6 &&
+        x <= a + Math.max(286, (text?.length || 0) * 23)
+      )
+        return i;
+    } else if (tool === "mask" || tool === "rectangle") {
+      if (
+        x >= Math.min(a, u) - tolerance &&
+        x <= Math.max(a, u) + tolerance &&
+        y >= Math.min(b, v) - tolerance &&
+        y <= Math.max(b, v) + tolerance &&
+        (tool === "mask" ||
+          Math.min(
+            Math.abs(x - a),
+            Math.abs(x - u),
+            Math.abs(y - b),
+            Math.abs(y - v),
+          ) <= tolerance)
+      )
+        return i;
+    } else if (tool === "ellipse") {
+      const rx = Math.max(1, Math.abs(a - u) / 2),
+        ry = Math.max(1, Math.abs(b - v) / 2);
+      if (
+        Math.abs(
+          Math.hypot((x - (a + u) / 2) / rx, (y - (b + v) / 2) / ry) - 1,
+        ) *
+          Math.min(rx, ry) <=
+        tolerance
+      )
+        return i;
+    } else if (
+      points.some((p, j) => dist(p, points[Math.max(0, j - 1)]) <= tolerance)
+    )
+      return i;
+  }
+  return -1;
+}
+export function laserPoint(svg, laser) {
+  if (!svg) return;
+  const old = svg.querySelector("[data-laser]");
+  if (old && old.getAttribute("data-laser") === laser?.id) return;
+  old?.remove();
+  if (!laser || laser.remainingMs <= 0) return;
+  const [cx, cy] = laser.point;
+  const marker = element("g", { "data-laser": laser.id });
+  marker.append(
+    element("circle", { cx, cy, r: 23, fill: "#e83535", opacity: 0.29 }),
+    element("circle", {
+      cx,
+      cy,
+      r: 10,
+      fill: "#db2525",
+      stroke: "white",
+      "stroke-width": 3,
+    }),
+  );
+  svg.append(marker);
+  setTimeout(() => marker.remove(), Math.min(laser.remainingMs, 3500));
+}
+export function showBoard(slot, board, options = {}) {
+  if (!slot) return;
+  const stamp = board?.revision ?? "";
+  if (slot.dataset.revision === stamp) {
+    laserPoint(slot.querySelector("svg"), options.laser);
+    return;
+  }
+  slot.dataset.revision = stamp;
+  if (!board?.lines?.length && !board?.background) {
     slot.replaceChildren();
     slot.hidden = true;
     return;
   }
   const svg = element("svg", { role: "img", "aria-label": "老师展示的板书" });
-  paintBoard(svg, board.lines);
+  const draw = () => {
+    const picture = slot.parentElement?.querySelector(".figure img")?.src;
+    paintBoard(svg, board.lines, {
+      ...options,
+      background: board.background,
+      picture,
+    });
+    laserPoint(svg, options.laser);
+  };
+  draw();
   const title = document.createElement("strong");
-  title.textContent = "随堂板书";
+  title.textContent =
+    "随堂板书" + (board.page ? " · 第 " + board.page + " 页" : "");
   const panel = document.createElement("div");
   panel.className = "figure-area";
   panel.append(svg);

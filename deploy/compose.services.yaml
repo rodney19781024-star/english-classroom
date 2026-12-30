@@ -1,0 +1,36 @@
+# Optional Linux host override. The base file remains usable without a meter
+# or a native gateway. Place all three credential files outside the build tree.
+services:
+  livekit:
+    image: english-classroom-meter:0.9.0
+    build:
+      context: ../meter
+      target: gateway
+    pull_policy: never
+    env_file:
+      - ${CLASSROOM_METER_ENV:?set the absolute path to the meter environment file}
+    environment:
+      CLASSROOM_METER_DIR: /var/lib/classroom-meter
+      CLASSROOM_METER_REQUIRED: "1"
+      CLASSROOM_METER_LAB: "0"
+    volumes:
+      - classroom_meter_data:/var/lib/classroom-meter
+  native:
+    image: english-classroom-native:0.9.0
+    build:
+      context: ../native
+      target: gateway
+    pull_policy: never
+    network_mode: host
+    restart: unless-stopped
+    read_only: true
+    security_opt:
+      - no-new-privileges:true
+    env_file:
+      - ${CLASSROOM_NATIVE_ENV:?set the absolute path to the native gateway environment file}
+    environment:
+      NODE_ENV: production
+    depends_on:
+      - livekit
+volumes:
+  classroom_meter_data:

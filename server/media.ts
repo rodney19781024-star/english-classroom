@@ -88,6 +88,46 @@ export class LessonMedia {
       this.opaque(room, teacher ? "teacher" : "student", subject)
     );
   }
+  async probe() {
+    const id = randomUUID();
+    const token = new AccessToken(this.config.key, this.config.secret, {
+      identity: "device-" + id,
+      ttl: 25,
+    });
+    token.addGrant({
+      room: "probe-" + id,
+      roomJoin: true,
+      canSubscribe: true,
+      canPublish: false,
+      canPublishData: false,
+      canUpdateOwnMetadata: false,
+    });
+    return { url: this.config.url, token: await token.toJwt() };
+  }
+  async viewOnly(room: string, identity: string) {
+    const sign = async (stage: boolean) => {
+      const token = new AccessToken(this.config.key, this.config.secret, {
+        identity,
+        ttl: 45,
+      });
+      token.addGrant({
+        roomJoin: true,
+        room: room + (stage ? "-stage" : "-floor"),
+        canSubscribe: stage,
+        canPublish: false,
+        canPublishData: false,
+        canUpdateOwnMetadata: false,
+      });
+      return token.toJwt();
+    };
+    return {
+      url: this.config.url,
+      teacher: false,
+      identity,
+      stage: await sign(true),
+      floor: await sign(false),
+    };
+  }
   async join(room: string, seat: Seat) {
     const sign = async (stage: boolean) => {
       const publishing = stage === seat.teacher;
@@ -119,6 +159,57 @@ export class LessonMedia {
       stage: await sign(true),
       floor: await sign(false),
     };
+  }
+  private breakout(
+    room: string,
+    id: string,
+    team: number,
+    grant: string,
+    teacher: boolean,
+  ) {
+    const key = this.opaque("breakout", room, id, String(team));
+    return {
+      room: "oral-" + key,
+      identity:
+        (teacher ? "guide-" : "actor-") + this.opaque("actor", key, grant),
+    };
+  }
+  async groupSeat(
+    room: string,
+    id: string,
+    team: number,
+    grant: string,
+    teacher: boolean,
+    role: string,
+  ) {
+    const seat = this.breakout(room, id, team, grant, teacher);
+    const token = new AccessToken(this.config.key, this.config.secret, {
+      identity: seat.identity,
+      name: role,
+      ttl: 30,
+    });
+    token.addGrant({
+      roomJoin: true,
+      room: seat.room,
+      canPublish: true,
+      canSubscribe: true,
+      canPublishData: false,
+      canUpdateOwnMetadata: false,
+      canPublishSources: [microphone],
+    });
+    return { token: await token.toJwt(), identity: seat.identity };
+  }
+  async revokeGroup(
+    room: string,
+    id: string,
+    team: number,
+    grant: string,
+    teacher: boolean,
+  ) {
+    const seat = this.breakout(room, id, team, grant, teacher);
+    await this.rpc.removeParticipant(seat.room, seat.identity, {
+      revokeTokenTs: BigInt(Math.ceil(Date.now() / 1000) + 1),
+    });
   }
   classIdentity(room: string, turn: string) {
     return "v-" + this.opaque("class-voice", room, turn);
@@ -161,9 +252,10 @@ export class LessonMedia {
     turn = "",
     inviter = "",
     visit = "",
+    practice = "",
   ) {
     return this.rpc.updateParticipant(room + "-floor", id, {
-      attributes: { voice, hand: "", turn, inviter, visit },
+      attributes: { voice, hand: "", turn, inviter, visit, practice },
       permission: {
         canSubscribe: false,
         canPublish: true,
@@ -208,14 +300,14 @@ export class LessonMedia {
       ),
     );
   }
-  async notify(room: string, staff = false) {
+  async notify(room: string, staff = false, topic = "classroom.display.v1") {
     // Invalidation only. A separate authenticated read determines visibility.
     await this.rpc
       .sendData(
         room + (staff ? "-floor" : "-stage"),
         new Uint8Array([1]),
         DataPacket_Kind.RELIABLE,
-        { topic: "classroom.display.v1" },
+        { topic },
       )
       .catch(() => {});
   }
@@ -230,6 +322,7 @@ export class LessonMedia {
       instructor: string,
       student: string,
     ) => Promise<string | undefined>,
+    practice?: "chorus" | "follow",
   ) {
     const floor = room + "-floor";
     const quiet = (id: string) => this.setVoice(room, id, "quiet");
@@ -247,6 +340,11 @@ export class LessonMedia {
       if (command === "invite") {
         const visit = await visitFor?.(seat.identity, target);
         if (!visit) return false;
+        if (practice) {
+          const peer = await this.rpc.getParticipant(floor, target);
+          if (peer.attributes.voice && peer.attributes.voice !== "quiet")
+            return false;
+        }
         await this.setVoice(
           room,
           target,
@@ -254,6 +352,7 @@ export class LessonMedia {
           randomUUID(),
           seat.identity,
           visit,
+          practice,
         );
       } else if (command === "mute") await quiet(target);
       else return false;
@@ -288,6 +387,7 @@ export class LessonMedia {
             turn,
             attributes.inviter,
             attributes.visit,
+            attributes.practice,
           );
         } else await quiet(id);
       } else return false;

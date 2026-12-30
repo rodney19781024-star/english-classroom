@@ -60,6 +60,38 @@ test("camera transfer removes the original publication and sends a fresh one wit
     "publish:camera",
   ]);
 });
+test("a stopped publication left behind after reconnect is replaced only on fresh consent", async () => {
+  const { inputs, calls, localParticipant: me } = setup(false);
+  await inputs.set("mic", true);
+  const old = me.getTrackPublication("microphone").track;
+  old.mediaStreamTrack = { readyState: "ended" };
+  calls.length = 0;
+  me.attributes = { voice: "quiet" };
+  await inputs.set("mic", true);
+  assert.deepEqual(calls, []);
+  me.attributes = { voice: "accepted", turn: "second" };
+  await inputs.set("mic", true);
+  assert.deepEqual(calls, [
+    "stop:microphone",
+    "remove:microphone",
+    "request:microphone",
+    "publish:microphone",
+  ]);
+  assert.notEqual(me.getTrackPublication("microphone").track, old);
+});
+test("withdrawal while removing an old microphone prevents reacquisition", async () => {
+  const { inputs, calls, localParticipant: me } = setup(false);
+  me.attributes = { voice: "accepted", turn: "one" };
+  await inputs.set("mic", true);
+  me.getTrackPublication("microphone").track.mediaStreamTrack = {
+    readyState: "ended",
+  };
+  calls.length = 0;
+  const starting = inputs.set("mic", true);
+  me.attributes = { voice: "invited", turn: "two" };
+  await starting;
+  assert.deepEqual(calls, ["stop:microphone", "remove:microphone"]);
+});
 test("switching an idle input leaves capture off and an unsuccessful permission request publishes nothing", async () => {
   const { inputs, calls, localParticipant } = setup();
   await inputs.choose("audioinput", "mic2");

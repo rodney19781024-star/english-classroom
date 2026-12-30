@@ -1,0 +1,11 @@
+*
+!package.json
+!package-lock.json
+!admission.mjs
+!media.mjs
+!group.mjs
+!bridge.mjs
+!serve.mjs
+!smoke.mjs
+!exercise-stdio.mjs
+!Dockerfile

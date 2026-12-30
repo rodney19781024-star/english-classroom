@@ -88,6 +88,37 @@ test("receipts stay scoped to the interrupted connection, including another inte
   assert.equal(connection.pending(), false);
   assert.equal(calls, 2);
 });
+test("slow recovery offers one in-class retry per outage, never after recovery or exit", (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  let connected = false;
+  const events = [];
+  const watch = channelRecovery(
+    () => connected,
+    () => events.push("verified"),
+    () => events.push("delayed"),
+  );
+  watch.interrupt();
+  t.mock.timers.tick(5000);
+  watch.interrupt();
+  t.mock.timers.tick(2999);
+  assert.deepEqual(events, []);
+  t.mock.timers.tick(1);
+  assert.deepEqual(events, ["delayed"]);
+  t.mock.timers.tick(10000);
+  assert.deepEqual(events, ["delayed"]);
+  connected = true;
+  watch.connected();
+  t.mock.timers.tick(1200);
+  assert.deepEqual(events, ["delayed", "verified"]);
+  watch.interrupt();
+  watch.connected();
+  t.mock.timers.tick(1200);
+  connected = false;
+  watch.interrupt();
+  watch.close();
+  t.mock.timers.tick(30000);
+  assert.deepEqual(events, ["delayed", "verified", "verified"]);
+});
 test("two heartbeat requests share one retry and late results cannot revive a released connection", async () => {
   let calls = 0;
   const waiting = Promise.withResolvers();

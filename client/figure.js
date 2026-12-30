@@ -31,6 +31,7 @@ export function lessonFigure({ el, button, screen, caption, display, active }) {
       });
       zoom.setAttribute("aria-pressed", "false");
       box.replaceChildren(panel, zoom);
+      box.dispatchEvent(new Event("classroom-figure", { bubbles: true }));
     } catch (e) {
       if (!active()) return;
       if ([401, 403, 404, 409, 410].includes(e?.statusCode))

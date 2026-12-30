@@ -40,7 +40,16 @@ export function inputTracks({ local, teacher, active, changed }) {
       (teacher || kind !== "mic" || turn === me.attributes.turn);
   }
   async function start(kind, permittedNow = authorization(kind)) {
-    if (!permittedNow() || enabled(kind)) return;
+    if (!permittedNow()) return;
+    // Reconnecting while unpublishing can leave a dead browser track in
+    // the SDK's publication map. Never reuse it or carry old voice consent.
+    const previous = me.getTrackPublication(source(kind))?.track;
+    if (previous) {
+      if (previous.mediaStreamTrack?.readyState !== "ended") return;
+      await stop(kind);
+      if (!permittedNow()) return;
+      if (enabled(kind)) throw Error("上次设备未释放，请重新进入本课");
+    }
     const [track] = await me.createTracks(config(kind));
     if (!permittedNow()) {
       track.stop();

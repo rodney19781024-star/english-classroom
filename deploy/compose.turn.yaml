@@ -1,0 +1,23 @@
+# Optional TURN/TLS. Public TCP 443 is routed by SNI to the TURN listener.
+# The host's existing HTTPS gateway keeps serving its own names.
+services:
+  livekit:
+    volumes:
+      - type: bind
+        source: ${CLASSROOM_TURN_CONFIG_FILE:?set an absolute path to the full LiveKit config with TURN TLS}
+        target: /etc/livekit/room.yaml
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ${CLASSROOM_TURN_CERT_FILE:?set an absolute path to the TURN full certificate chain}
+        target: /run/secrets/turn-chain.pem
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ${CLASSROOM_TURN_KEY_FILE:?set an absolute path to the TURN private key}
+        target: /run/secrets/turn-key.pem
+        read_only: true
+        bind:
+          create_host_path: false

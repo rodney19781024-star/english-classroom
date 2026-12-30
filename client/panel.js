@@ -1,8 +1,10 @@
 // Only the expanded call takes over keyboard navigation. Once collapsed the
 // instructor must be able to return to the courseware without closing media.
-export function roomPanel(host, root, shell, title) {
+export function roomPanel(host, root, shell, title, float = () => {}) {
   const doc = host.ownerDocument;
   const compact = () => host.classList.contains("compact");
+  const docked = () => host.classList.contains("docked");
+  let binding;
   // The institution workspace isolates each page's stacking context, so even
   // a low floating z-index can cover its dialogs. Suspend only the controls.
   // Keep every audio/video element and the call in place while a modal is open.
@@ -42,6 +44,7 @@ export function roomPanel(host, root, shell, title) {
       event.altKey ||
       event.metaKey ||
       compact() ||
+      docked() ||
       root.querySelector("dialog[open]")
     )
       return;
@@ -61,14 +64,26 @@ export function roomPanel(host, root, shell, title) {
   }
   function expand() {
     releaseOverlay();
-    host.classList.remove("compact", "tools", "left");
+    host.classList.remove("compact", "tools", "left", "docked");
+    float();
     shell.setAttribute("role", "dialog");
     shell.setAttribute("aria-modal", "true");
   }
   function collapse() {
-    host.classList.add("compact");
     shell.setAttribute("role", "region");
     shell.removeAttribute("aria-modal");
+    if (binding?.slot.isConnected) {
+      releaseOverlay();
+      host.classList.remove("compact", "left");
+      host.classList.add("docked");
+      const slot = binding.slot;
+      if (slot.moveBefore && host.isConnected) slot.moveBefore(host, null);
+      else slot.append(host);
+      return;
+    }
+    host.classList.remove("docked");
+    host.classList.add("compact");
+    float();
     if (watch) {
       watch.observe(doc.body, {
         subtree: true,
@@ -86,6 +101,20 @@ export function roomPanel(host, root, shell, title) {
       updateOverlay();
     }
   }
+  function dock(slot) {
+    const owner = { slot };
+    binding = owner;
+    host.classList.remove("tools");
+    collapse();
+    return () => {
+      if (binding !== owner) return;
+      binding = undefined;
+      // The lesson page may be retained but hidden, or already unmounted.
+      // Keep the existing media connection, without floating student images.
+      host.classList.add("tools");
+      collapse();
+    };
+  }
   shell.setAttribute("aria-label", title);
   expand();
   doc.addEventListener("keydown", contain, true);
@@ -93,12 +122,19 @@ export function roomPanel(host, root, shell, title) {
     expand,
     collapse,
     compact,
+    dock,
+    docked,
+    forgetDock: () => {
+      binding = undefined;
+    },
+    hasDock: () => Boolean(binding?.slot.isConnected),
     switchSide: () => host.classList.toggle("left"),
     tools: () => host.classList.contains("tools"),
     toggleTools: () => {
-      if (compact()) host.classList.toggle("tools");
+      if (compact() || docked()) host.classList.toggle("tools");
     },
     destroy: () => {
+      binding = undefined;
       releaseOverlay();
       doc.removeEventListener("keydown", contain, true);
     },

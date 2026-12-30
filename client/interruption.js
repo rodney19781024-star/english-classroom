@@ -1,8 +1,9 @@
 // A single outage can trigger two independent sequences of reconnect events.
 // Stop the microphone immediately on the first loss. Wait for both rooms to
 // stay connected before allowing another verified period to begin.
-export function channelRecovery(connected, resume) {
+export function channelRecovery(connected, resume, onDelay) {
   let timer,
+    prompt,
     pending = false,
     closed = false;
   return {
@@ -12,6 +13,10 @@ export function channelRecovery(connected, resume) {
       clearTimeout(timer);
       if (pending) return false;
       pending = true;
+      if (onDelay)
+        prompt = setTimeout(() => {
+          if (pending && !closed && !connected()) onDelay();
+        }, 8000);
       return true;
     },
     connected() {
@@ -20,6 +25,7 @@ export function channelRecovery(connected, resume) {
       if (!connected()) return;
       timer = setTimeout(() => {
         if (closed || !pending || !connected()) return;
+        clearTimeout(prompt);
         pending = false;
         resume();
       }, 1200);
@@ -27,6 +33,7 @@ export function channelRecovery(connected, resume) {
     close() {
       closed = true;
       pending = false;
+      clearTimeout(prompt);
       clearTimeout(timer);
     },
   };

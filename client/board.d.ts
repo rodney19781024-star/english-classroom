@@ -4,10 +4,37 @@ export const inkColors: Readonly<
 type Line = {
   color: keyof typeof inkColors;
   width: number;
+  tool?: string;
+  text?: string;
+  covered?: boolean;
   points: readonly [number, number][];
 };
-export function paintBoard(svg: SVGSVGElement, lines: readonly Line[]): void;
+type Background = { kind: "slide" | "figure"; section: number };
+type Laser = { id: string; point: [number, number]; remainingMs: number };
+type Options = {
+  background?: Background;
+  slide?: { text: string; large?: boolean };
+  picture?: string;
+  laser?: Laser;
+};
+export function boardSections(text?: string): string[][];
+export function eraseIndex(
+  lines: readonly Line[],
+  point: [number, number],
+): number;
+export function laserPoint(svg: SVGSVGElement, laser?: Laser): void;
+export function paintBoard(
+  svg: SVGSVGElement,
+  lines: readonly Line[],
+  options?: Options,
+): void;
 export function showBoard(
   slot: HTMLElement,
-  board?: { revision: string; lines: readonly Line[] },
+  board?: {
+    revision: string;
+    lines: readonly Line[];
+    background?: Background;
+    page?: number;
+  },
+  options?: Options,
 ): void;

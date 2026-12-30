@@ -6,6 +6,36 @@ section{display:flex;flex-direction:column;gap:14px;max-width:1650px;height:100%
 .settings{max-width:min(450px,calc(100vw - 24px));width:100%;max-height:calc(100dvh - 24px);overflow:auto;color:inherit;background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:clamp(14px,3vw,24px);box-shadow:0 16px 44px #06122566}
 .settings::backdrop{background:#091426a8}
 .settings .line{margin-bottom:12px}
+.oral.settings{max-width:min(630px,calc(100vw - 22px));font-size:16px}
+.oral-panel{display:grid;gap:12px;line-height:1.5;padding-block:8px;overflow-wrap:anywhere}
+.oral-panel .line{margin-bottom:0}
+.oral-panel .oral-panel{border-top:1px solid var(--line)}
+.oral .oral-seat{display:flex;align-items:center;flex-wrap:wrap;gap:10px}
+.oral-seat strong{flex:1 1 80px;overflow-wrap:anywhere}
+.oral select{background:var(--panel);color:inherit;font:inherit;border:1px solid var(--sub);min-height:48px;border-radius:9px;padding:8px;max-width:100%}
+.oral-result:not(:empty){padding:8px;border:1px solid var(--sub);border-radius:8px}
+.device-check{grid-column:1/-1;display:flex;flex-direction:column;width:min(100%,720px);margin:0 auto;gap:12px;line-height:1.5;overflow:auto;max-height:100%}
+.device-item{display:grid;gap:10px;grid-template-columns:minmax(90px,1fr) minmax(115px,1fr);align-items:center;padding:12px;border:1px solid var(--line);border-radius:12px}
+.device-item :is(p,meter,video){grid-column:1/-1}
+.device-item video.device-preview{max-height:25dvh;width:100%;object-fit:contain;position:static}
+.device-item video[hidden]{display:none}
+.device-item meter{width:100%;height:24px}
+.room-timer:not([hidden]){display:block;text-align:center;color:inherit;background:var(--panel);border-radius:10px;padding:5px;font-weight:650;font-size:18px;font-variant-numeric:tabular-nums}
+.management.settings{max-width:min(720px,calc(100vw - 18px))}
+.management-body,.pupil-state{display:grid;gap:12px;padding-block:12px;font-size:16px;overflow-wrap:anywhere}
+.pupil-state{border-top:1px solid var(--line);grid-template-columns:1fr minmax(120px,2fr)}
+.pupil-state .choices{grid-column:1/-1}
+.management input,.management select{font:inherit;font-size:16px;color:inherit;background:var(--panel);padding:10px;border-radius:10px;border:1px solid var(--sub);min-height:48px;max-width:100%;min-width:0}
+.management .oral-panel[hidden]{display:none}
+.management .timer-label{font-size:24px}
+.management .operation-feedback:not(:empty){padding-block:8px}
+.network-alert,.room-timer.network-alert{color:#ffce70}
+:host(.light) .network-alert{color:#934408}
+.grid .card.spotlight{grid-column:1/-1;border:2px solid #76a6ff}
+.grid .card.spotlight .tile{width:100%;max-height:55dvh}
+.settings.student-ink{max-width:min(1050px,calc(100vw - 20px));padding:12px}
+.student-ink svg{display:block;width:min(100%,max(300px,calc((100dvh - 205px)*1.7857)));margin:10px auto;aspect-ratio:1000/560;border-radius:10px;background:white;touch-action:none;user-select:none}
+.student-ink button[aria-pressed=true]{background:var(--btn);color:white}
 .signal{font-size:14px;color:var(--sub)}
 .signal.weak{color:#ffd076}
 :host(.light) .signal.weak{color:#914a11}
@@ -126,4 +156,164 @@ main.presenting article{background:var(--panel);padding:clamp(16px,3vw,48px);lin
 }
 
 
+/* Student H5. Only the published material scrolls; the call and current
+   answer form keep their nodes through orientation and keyboard changes. */
+:host(.learner:not(.compact)){container:student / size}
+:host(.learner.writing:not(.compact)){top:var(--student-top);height:var(--student-height);bottom:auto}
+:host(.learner:not(.compact)) section{overflow:auto;overscroll-behavior:contain;padding-inline:max(12px,env(safe-area-inset-left)) max(12px,env(safe-area-inset-right))}
+:host(.learner:not(.compact)) header>div:first-child{min-width:0;flex:1}
+:host(.learner:not(.compact)) header h2{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+:host(.learner:not(.compact)) header .choices{flex-wrap:nowrap;flex:none}
+:host(.learner:not(.compact)) main.presenting{
+ display:grid;grid-template-columns:clamp(210px,27%,380px) minmax(0,1fr);grid-template-rows:minmax(0,1fr);
+ align-items:stretch;flex:1 1 0;min-height:182px;overflow:hidden
+}
+:host(.learner:not(.compact)) main.presenting aside{
+ display:flex;flex-direction:column;position:static;align-items:stretch;gap:10px;overflow:auto;
+ background:none;border:0;padding:0;overscroll-behavior:contain
+}
+:host(.learner:not(.compact)) main.presenting .viewer{flex:none;display:grid;grid-template-columns:minmax(0,1fr);width:100%}
+:host(.learner:not(.compact)) main.presenting .tile{width:100%;height:auto;aspect-ratio:16/10;max-height:42dvh;flex:none}
+:host(.learner:not(.compact)) main.presenting aside:not(.preview-on) .local{display:none}
+:host(.learner:not(.compact)) main.presenting article{display:flex;min-height:0;padding:0;overflow:hidden}
+:host(.learner:not(.compact)) .sheet{flex:1;display:flex;flex-direction:column;min-height:0}
+:host(.learner:not(.compact)) .reading-pane{
+ flex:1 1 auto;overflow:auto;overscroll-behavior:contain;min-height:64px;padding:clamp(14px,2.5vw,36px);
+ scrollbar-gutter:stable;line-height:1.6
+}
+.reading-pane:focus-visible{outline:2px solid #76a6ff;outline-offset:-3px}
+:host(.learner:not(.compact)) .answer-box{
+ flex:none;max-height:54%;overflow:auto;overscroll-behavior:contain;margin:0;
+ padding:10px clamp(12px,2vw,26px) 14px;gap:6px;line-height:1.4;
+ background:color-mix(in srgb,var(--btn) 9%,var(--panel))
+}
+.deadline.urgent{color:#ffce70}
+.teacher-comment{font-size:16px;color:inherit}
+.showcase:not([hidden]){display:grid;gap:6px;padding:8px 12px;border-inline-start:4px solid #5390ec;min-width:0;background:color-mix(in srgb,#76a6ff 12%,var(--panel))}
+.showcase-value{font-size:1.15em;overflow-wrap:anywhere;white-space:pre-wrap}
+.showcase-actions{display:flex;gap:8px;flex-wrap:wrap}
+.showcase-actions button{min-height:46px;flex:1}
+.showcase-notice:empty{display:none}
+.answer-choices{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,250px),1fr));gap:9px;min-width:0}
+.answer-choices .answer-choice{text-align:left;min-height:48px;min-width:0;white-space:pre-wrap;overflow-wrap:anywhere;font-size:1em}
+.answer-choices .answer-choice[aria-pressed=true]{outline:2px solid #76a6ff;outline-offset:-2px;font-weight:700;background:color-mix(in srgb,#76a6ff 20%,var(--panel))}
+.answer-choice[aria-pressed=true]:before{content:"✓ "}
+.answer-choices .answer-choice:disabled{opacity:0.8}
+.word-hint{letter-spacing:.18em;font-size:1.35em;white-space:pre-wrap;overflow-wrap:anywhere}
+.reading-passage{font-size:clamp(18px,2vw,25px);white-space:pre-wrap;overflow-wrap:anywhere;margin-bottom:1em}
+.choices .practice{flex:1 0 100%;font-size:15px;overflow-wrap:anywhere}
+:host(.light) .deadline.urgent{color:#964211}
+.reply-error:not(:empty){font-size:14px;color:inherit}
+:host(.learner) .submit-reply{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px}
+:host(.learner) .submit-reply input{width:100%;scroll-margin:0}
+:host(.learner:not(.compact)) footer{position:static;flex:none}
+:host(.learner) footer .consent{font-size:15px;font-weight:600;color:inherit}
+:host(.learner) footer:has(.consent){background:var(--panel);border-radius:12px;padding:8px}
+@container student (max-width:760px) or (max-height:540px){
+ section{padding-block:6px max(6px,env(safe-area-inset-bottom));gap:6px}
+ header{gap:4px}
+ header h2{font-size:15px}
+ header button,footer button{padding:6px 8px;font-size:14px;min-height:48px}
+ header small{font-size:12px;line-height:1.2}
+ main.presenting{gap:8px}
+ main.presenting aside>small{display:none}
+ .sheet h3{margin-bottom:6px}
+ .sheet .prompt{font-size:20px}
+ .sheet .large{font-size:36px}
+ footer{padding:4px 0 0;gap:5px}
+ footer small{font-size:13px;line-height:1.3}
+ .notice:not(:empty){max-height:70px;overflow:auto;flex:none;padding:6px 10px}
+}
+@container student (max-width:760px) and (height > 540px){
+ :host(.learner:not(.compact)) main.presenting{grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr)}
+ :host(.learner:not(.compact)) main.presenting aside{flex-direction:row;gap:6px;max-height:22cqh}
+ :host(.learner:not(.compact)) main.presenting .viewer{flex:2 1 0;overflow:auto;display:flex;scroll-snap-type:x proximity}
+ :host(.learner:not(.compact)) main.presenting .tile{flex:0 0 100%;height:clamp(96px,19cqh,200px);aspect-ratio:auto;scroll-snap-align:start}
+ :host(.learner:not(.compact)) main.presenting .local{flex:1 1 0;min-width:0}
+}
+@container student (max-width:520px){
+ header h2{display:none}
+ header>div:first-child{overflow:hidden}
+ header small{display:block}
+ footer>.choices{display:grid;grid-auto-flow:column;grid-auto-columns:1fr}
+ footer>.choices button{white-space:normal!important;min-width:0}
+}
+@container student (max-height:540px){
+ :host(.learner:not(.compact)) main.presenting{grid-template-columns:clamp(108px,25%,224px) minmax(0,1fr);min-height:154px}
+ :host(.learner:not(.compact)) main.presenting .tile{max-height:35cqh;aspect-ratio:16/10}
+ :host(.learner:not(.compact)) .reading-pane{padding:8px 12px}
+ :host(.learner:not(.compact)) .answer-box{padding:5px 10px;gap:2px;font-size:14px;max-height:60%}
+ :host(.learner:not(.compact)) .sheet .prompt{font-size:18px}
+ :host(.learner:not(.compact)) .sheet .large{font-size:30px}
+ :host(.learner:not(.compact)) footer small:not(.consent){flex:1}
+ :host(.learner:not(.compact)) footer .choices{flex:1 0 auto}
+}
+@container student (max-height:540px) and (max-width:520px){
+ :host(.learner:not(.compact)) main.presenting{grid-template-columns:minmax(0,1fr);grid-template-rows:66px minmax(0,1fr);min-height:232px}
+ :host(.learner:not(.compact)) main.presenting aside{flex-direction:row}
+ :host(.learner:not(.compact)) main.presenting .viewer{flex:1}
+ :host(.learner:not(.compact)) main.presenting .tile{height:66px;aspect-ratio:auto}
+ :host(.learner:not(.compact)) main.presenting .local{display:none}
+ :host(.learner:not(.compact)) footer small:not(.consent){display:none}
+}
+@container student (max-height:320px){
+ :host(.writing) header{display:none}
+}
+
+/* The teacher workspace reserves this space next to the lesson. */
+:host(.docked){position:relative;inset:auto;z-index:auto;min-width:0;width:100%;height:100%;overflow:hidden;border:1px solid var(--line);border-radius:14px;container-type:inline-size}
+:host(.docked) section{padding:10px;gap:8px;max-height:100%;overflow:auto;overscroll-behavior:contain}
+:host(.docked) button{font-size:14px;min-width:48px;min-height:48px;padding:7px 9px;line-height:1.3}
+:host(.docked) header{gap:6px}
+:host(.docked) header small{display:block;color:inherit;font-size:14px;font-weight:600}
+:host(.docked) .waiting small{color:#ffd076}
+:host(.docked.light) .waiting small{color:#924500}
+:host(.docked) header h2,:host(.docked) aside,:host(.docked) article h3,:host(.docked.tools) main{display:none}
+:host(.docked) main{display:block;min-height:136px;overflow:auto;overscroll-behavior:contain}
+:host(.docked) article{padding:0;gap:8px;border:0;display:block}
+:host(.docked) .choices{gap:6px;min-width:0;flex-wrap:wrap}
+:host(.docked) article .choices,:host(.docked) footer .choices{width:100%}
+:host(.docked) article .line{padding-bottom:8px}
+:host(.docked) .grid{display:grid;grid-template-columns:minmax(0,1fr);gap:10px}
+:host(.docked) .card{display:flex;flex-wrap:wrap;padding:7px;gap:6px;border-radius:12px}
+:host(.docked) .card.raised{border:2px solid #ecad22}
+:host(.docked) .card button{flex:1 1 auto}
+:host(.docked) .tile{flex:1 0 100%;aspect-ratio:16/9}
+:host(.docked) .tile b{font-size:14px;line-height:1.3}
+:host(.docked) footer{padding-top:8px;gap:6px}
+:host(.docked) .notice{max-height:100px;overflow:auto;flex-shrink:0}
+:host(.docked.tools) footer small{display:none}
+:host(.docked.tools){height:auto}
+:host(.docked.tools) section{height:auto;padding:6px 10px}
+@container (min-width:580px){
+ :host(.docked.tools) section{display:grid;grid-template-columns:1fr minmax(220px,35%);align-items:center}
+ :host(.docked.tools) footer{border:0;padding:0}
+}
+@media(max-width:1119px),(max-height:600px){
+ :host(.docked){height:auto}
+ :host(.docked) section{height:auto;max-height:min(46dvh,360px);gap:6px;padding:7px}
+ :host(.docked) main{display:block;flex:none;min-height:0;overflow:visible}
+ :host(.docked) .grid{display:flex;gap:8px;overflow-x:auto;overscroll-behavior-x:contain;scroll-snap-type:x proximity}
+ :host(.docked) .card{display:grid;grid-template-columns:minmax(0,1fr) 120px;flex:0 0 min(304px,100%);scroll-snap-align:start;align-items:center}
+ :host(.docked) .tile{aspect-ratio:auto;height:98px;grid-row:1 / span 2}
+ :host(.docked) .card button:only-of-type{grid-row:1 / span 2}
+ :host(.docked) article{display:flex;flex-direction:column-reverse;gap:6px}
+ :host(.docked) article .line{padding:0}
+ :host(.docked) header{position:sticky;top:-7px;z-index:1;background:var(--panel);padding:3px 5px;border-radius:8px}
+ :host(.docked) footer{padding-top:0;border:0}
+ @container (max-width:579px){
+  :host(.docked.tools) footer{display:none}
+ }
+ @container (min-width:580px){
+  :host(.docked:not(.tools)) section{display:grid;grid-template-columns:minmax(0,1fr) minmax(286px,40%);align-items:center}
+  :host(.docked) main,:host(.docked) article{display:contents}
+  :host(.docked) .grid{grid-area:1 / 1 / 4 / 2}
+  :host(.docked) .card{display:flex;flex-basis:clamp(166px,calc(50% - 4px),244px)}
+  :host(.docked) .card:only-child{flex-basis:min(244px,100%)}
+  :host(.docked) .tile{height:104px}
+  :host(.docked) header{position:static}
+  :host(.docked) footer{grid-area:3 / 2}
+  :host(.docked) .notice{grid-column:1/-1}
+ }
+}
 `;

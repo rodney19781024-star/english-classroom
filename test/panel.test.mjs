@@ -47,7 +47,7 @@ function example() {
     });
     return handled;
   };
-  return { mode, classes, attributes, root, events, tab, controls };
+  return { mode, classes, attributes, root, events, tab, controls, host };
 }
 test("the expanded panel contains keyboard focus except in the native settings dialog", () => {
   const { mode, attributes, root, events, tab } = example();
@@ -80,4 +80,36 @@ test("slimming, changing side and expanding do not leave a hidden view or modal 
   assert.equal(attributes.get("role"), "dialog");
   mode.collapse();
   assert.ok(!classes.has("tools"));
+});
+test("only the current lesson slot can detach a teacher panel; expanding keeps the return path", () => {
+  const { mode, host, attributes, tab, classes } = example();
+  const slot = {
+    isConnected: true,
+    append(node) {
+      this.child = node;
+    },
+  };
+  const old = mode.dock(slot);
+  assert.equal(slot.child, host);
+  assert.equal(attributes.get("role"), "region");
+  assert.equal(tab(), false);
+  mode.toggleTools();
+  assert.ok(mode.tools());
+  mode.expand();
+  assert.ok(mode.hasDock() && !mode.docked());
+  assert.equal(attributes.get("aria-modal"), "true");
+  mode.collapse();
+  assert.ok(mode.docked() && !mode.tools());
+  const leave = mode.dock({ ...slot });
+  old();
+  assert.ok(mode.docked());
+  leave();
+  assert.ok(mode.compact() && mode.tools());
+  assert.equal(classes.has("docked"), false);
+  assert.equal(mode.hasDock(), false);
+  const stale = mode.dock(slot);
+  mode.forgetDock();
+  mode.expand();
+  stale();
+  assert.equal(attributes.get("role"), "dialog");
 });
