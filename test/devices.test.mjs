@@ -4,7 +4,40 @@ import {
   choices,
   changeDevice,
   signalLabel,
+  receivePreference,
 } from "../client/devices.js";
+
+test("voice priority pauses only incoming teacher video and follows later publications", () => {
+  const seen = [];
+  const pub = (key, kind, isDesired = true) => ({
+    kind,
+    isDesired,
+    setSubscribed(value) {
+      this.isDesired = value;
+      seen.push([key, value]);
+    },
+  });
+  const camera = pub("cam", "video"),
+    retry = pub("new", "video");
+  const tracks = [
+    camera,
+    pub("mic", "audio"),
+    pub("already-off", "video", false),
+  ];
+  const receive = receivePreference();
+  receive.apply(tracks);
+  receive.toggle();
+  receive.apply(tracks);
+  receive.apply([...tracks, retry]);
+  receive.toggle();
+  receive.apply([...tracks, retry]);
+  assert.deepEqual(seen, [
+    ["cam", false],
+    ["new", false],
+    ["cam", true],
+    ["new", true],
+  ]);
+});
 
 test("only shows available local devices, with no blank hidden identifiers or duplicates", () => {
   const devices = [

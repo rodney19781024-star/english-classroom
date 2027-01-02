@@ -1,4 +1,5 @@
 import { groupAudio } from "./group-audio.js";
+import { assignRoles, balanceTeams, practiceBatches } from "./group-plan.js";
 
 const roles = {
   a: "角色 A",
@@ -20,6 +21,7 @@ export function practicePanel({
   el,
   button,
   info,
+  online,
   local,
   send,
   muteMain,
@@ -136,18 +138,38 @@ export function practicePanel({
       }
     }
   }
+  function available() {
+    return (info().roster ?? []).filter((p) => !online || online(p.id));
+  }
   function open() {
-    if (!activity) {
-      draft = {
-        mode: "group",
-        minutes: 5,
-        seats: (info().roster ?? []).slice(0, 48).map((p, i) => ({
-          target: p.id,
-          name: p.name,
-          team: Math.floor(i / 2) + 1,
-          role: i % 2 ? "b" : "a",
-        })),
-      };
+    if (!activity && info().teacher) {
+      const roster = available();
+      if (!draft) {
+        const first = practiceBatches(roster)[0]?.length ?? 0;
+        draft = {
+          mode: "group",
+          minutes: 5,
+          size: 2,
+          seats: roster.map((p, i) => ({
+            target: p.id,
+            name: p.name,
+            team: i < first ? 1 : 0,
+            role: "a",
+          })),
+        };
+        balanceTeams(draft.seats, 2);
+      } else {
+        const previous = new Map(draft.seats.map((s) => [s.target, s]));
+        draft.seats = roster.map(
+          (p) =>
+            previous.get(p.id) ?? {
+              target: p.id,
+              name: p.name,
+              team: 0,
+              role: "a",
+            },
+        );
+      }
     }
     note.textContent = "";
     render();
@@ -255,9 +277,93 @@ export function practicePanel({
         el(
           "p",
           "",
-          "默认两人一组，可调整或跳过。仅列出已连接的学生，单轮最多 48 人。组内只共享声音和角色，加入后再开麦。",
+          "均分或打乱只调整参加者，并重置角色。组内只共享声音和角色，加入后再开麦。单轮最多 48 人。",
         ),
       );
+      const tools = el("div", "choices");
+      const summary = el("strong");
+      summary.setAttribute("role", "status");
+      const updateCount = () => {
+        const attending = d.seats.filter((s) => s.team);
+        const groups = new Set(attending.map((s) => s.team));
+        summary.textContent =
+          "参加 " +
+          attending.length +
+          " / " +
+          d.seats.length +
+          " 人 · " +
+          groups.size +
+          " 组" +
+          (attending.length > 48
+            ? " · 请先调整到 48 人以内"
+            : attending.length > 1 &&
+                [...groups].some(
+                  (n) => attending.filter((s) => s.team === n).length === 1,
+                )
+              ? " · 有单人组，可重新均分"
+              : "");
+      };
+      const arrange = (shuffle) => {
+        if (d.seats.filter((s) => s.team).length > 48)
+          return problem("请先将参加人数调整到 48 人以内。");
+        note.textContent = "";
+        balanceTeams(d.seats, d.size, shuffle ? Math.random : undefined);
+        render();
+      };
+      tools.append(
+        select(
+          "目标小组人数",
+          [2, 3, 4].map((n) => [n, n + " 人一组"]),
+          d.size,
+          (v) => {
+            d.size = Number(v);
+          },
+        ),
+        button("重新均分", () => arrange(false)),
+        button("打乱重组", () => arrange(true)),
+      );
+      if (d.seats.length > 48) {
+        const batches = practiceBatches(d.seats);
+        tools.append(
+          select(
+            "按名单分批参加",
+            [
+              ["", "按名单分批参加"],
+              ...batches.map((group, i) => [
+                i,
+                "第 " + (i + 1) + " 批 · " + group.length + " 人",
+              ]),
+            ],
+            "",
+            (v) => {
+              if (v === "") return;
+              const selected = new Set(batches[Number(v)]);
+              for (const seat of d.seats)
+                seat.team = selected.has(seat) ? 1 : 0;
+              arrange(false);
+            },
+          ),
+        );
+      }
+      content.append(tools);
+      if (d.mode === "role") {
+        const presets = el("div", "choices");
+        for (const [id, title] of [
+          ["shop", "购物对话"],
+          ["travel", "旅行问答"],
+          ["interview", "人物采访"],
+          ["rotate", "组内换角"],
+        ])
+          presets.append(
+            button(title, () => {
+              assignRoles(d.seats, id);
+              render();
+            }),
+          );
+        content.append(presets);
+      }
+      updateCount();
+      content.append(summary);
       const teams = [
         [0, "不参加"],
         ...Array.from({ length: Math.min(24, d.seats.length) }, (_, i) => [
@@ -269,7 +375,10 @@ export function practicePanel({
         const line = el("div", "oral-seat");
         line.append(
           el("strong", "", s.name),
-          select(s.name + "分组", teams, s.team, (n) => (s.team = Number(n))),
+          select(s.name + "分组", teams, s.team, (n) => {
+            s.team = Number(n);
+            updateCount();
+          }),
         );
         if (d.mode === "role")
           line.append(
@@ -293,6 +402,11 @@ export function practicePanel({
               note.textContent = "请至少选择一位学生。";
               return;
             }
+            if (seats.length > 48)
+              return problem("请先将参加人数调整到 48 人以内。");
+            const current = new Set(available().map((s) => s.id));
+            if (seats.some((s) => !current.has(s.target)))
+              return problem("有学生已离开，请返回通话再打开分组核对名单。");
             return change({
               type: "start",
               mode: d.mode,
@@ -345,6 +459,20 @@ export function practicePanel({
         button("加入小组（先静音）", () => enter(), "primary", pending),
       );
     if (staff && seats) {
+      const attending = seats.filter((s) => !s.disabled);
+      content.append(
+        el(
+          "strong",
+          "",
+          "已加入 " +
+            attending.filter((s) => s.joined && s.online).length +
+            " / " +
+            attending.length +
+            " 人 · " +
+            new Set(attending.map((s) => s.team)).size +
+            " 组",
+        ),
+      );
       for (const n of [...new Set(seats.map((s) => s.team))].sort(
         (a, b) => a - b,
       )) {

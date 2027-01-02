@@ -13,7 +13,7 @@ type Background = { kind: "slide" | "figure"; section: number };
 type Laser = { id: string; point: [number, number]; remainingMs: number };
 type Options = {
   background?: Background;
-  slide?: { text: string; large?: boolean };
+  slide?: { text: string; large?: boolean; figure?: boolean };
   picture?: string;
   laser?: Laser;
 };
@@ -23,6 +23,12 @@ export function eraseIndex(
   point: [number, number],
 ): number;
 export function laserPoint(svg: SVGSVGElement, laser?: Laser): void;
+export function paintFigureInk(
+  svg: SVGSVGElement,
+  lines: readonly Line[],
+  width: number,
+  height: number,
+): void;
 export function paintBoard(
   svg: SVGSVGElement,
   lines: readonly Line[],

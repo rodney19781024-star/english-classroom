@@ -50,6 +50,30 @@ export async function changeDevice({ local, receivers, inputs }, kind, id) {
   }
 }
 
+// Only resume video that this preference actually paused.
+export function receivePreference() {
+  let voiceOnly = false;
+  const paused = new WeakSet();
+  return {
+    active: () => voiceOnly,
+    toggle() {
+      voiceOnly = !voiceOnly;
+    },
+    apply(publications) {
+      for (const pub of publications) {
+        if (pub.kind !== "video") continue;
+        if (voiceOnly && pub.isDesired) {
+          pub.setSubscribed(false);
+          paused.add(pub);
+        } else if (!voiceOnly && paused.has(pub)) {
+          pub.setSubscribed(true);
+          paused.delete(pub);
+        }
+      }
+    },
+  };
+}
+
 // Do not request permissions just to list devices. Before the user opts in,
 // browsers may expose only a default choice or no devices at all.
 export function devicePanel({
@@ -61,6 +85,7 @@ export function devicePanel({
   receivers,
   channels,
   publicMic,
+  preference,
 }) {
   const box = el("dialog", "settings");
   box.setAttribute("aria-label", "设备与网络");
@@ -82,6 +107,21 @@ export function devicePanel({
   message.setAttribute("role", "status");
   title.append(el("h3", "", "设备与网络"), signal);
   actions.append(refresh, done);
+  if (preference) {
+    const label = () => (preference.active() ? "恢复接收视频" : "开启语音优先");
+    const action = button(label(), () => {
+      preference.toggle();
+      action.textContent = label();
+      action.setAttribute("aria-pressed", String(preference.active()));
+    });
+    action.setAttribute("aria-pressed", String(preference.active()));
+    const option = el("div", "line");
+    option.append(
+      el("small", "", "网络不稳时可暂停接收教师视频，保留声音、课件和答题。"),
+      action,
+    );
+    box.append(option);
+  }
   box.append(
     title,
     el(

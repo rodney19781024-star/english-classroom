@@ -1,52 +1,76 @@
 // A learner's private receipt is distinct from a teacher-approved example.
 // A local deadline removes the example even if the next pulse is delayed.
-function showExample({el,state,display,refresh,active},box){
-  const {quiz,screen}=state;
-  const s=quiz.showcase;
-  if(!s||s.remainingMs<=0||(!s.grant && s.state!=="live"))return;
-  const stage=el("section","showcase");
-  stage.setAttribute("aria-live","polite");
-  const invited=s.state==="invited";
-  const live=s.state==="live";
-  stage.append(el("strong","",live?(s.grant?"你的作答正在展示":"同学上台展示"):invited?"老师邀请你上台展示":"已同意上台，等待老师确认"));
-  stage.append(el("span","showcase-value",live?s.value:quiz.mine));
-  if(s.grant){
-    if(!live)stage.append(el("small","","确认后，老师可向本班在线师生展示上面的作答，最多两分钟。请先检查内容，系统不附姓名和评价，不会开麦或打开摄像头。"));
-    const actions=el("div","showcase-actions");
-    const notice=el("small","showcase-notice");
-    let busy=false;
-    function action(label,step){
-      const b=el("button","showcase-"+step,label);
-      b.type="button";
-      b.onclick=async()=>{
-        if(!active() || busy || stage.hidden)return;
-        busy=true;
-        for(const item of actions.children)item.disabled=true;
-        notice.textContent="正在确认…";
-        try{
-          const result=await display({type:"showcase",screen,step,grant:s.grant});
-          if(active() && result?.screen===screen)refresh(result);
-        }catch{
-          if(!active())return;
-          notice.textContent="结果待核对，请检查网络。";
+function showExample({ el, state, display, refresh, active }, box) {
+  const { quiz, screen } = state;
+  const s = quiz.showcase;
+  if (!s || s.remainingMs <= 0 || (!s.grant && s.state !== "live")) return;
+  const stage = el("section", "showcase");
+  stage.setAttribute("aria-live", "polite");
+  const invited = s.state === "invited";
+  const live = s.state === "live";
+  stage.append(
+    el(
+      "strong",
+      "",
+      live
+        ? s.grant
+          ? "你的作答正在展示"
+          : "同学上台展示"
+        : invited
+          ? "老师邀请你上台展示"
+          : "已同意上台，等待老师确认",
+    ),
+  );
+  stage.append(el("span", "showcase-value", live ? s.value : quiz.mine));
+  if (s.grant) {
+    if (!live)
+      stage.append(
+        el(
+          "small",
+          "",
+          "确认后，老师可向本班在线师生展示上面的作答，最多两分钟。请先检查内容，系统不附姓名和评价，不会开麦或打开摄像头。",
+        ),
+      );
+    const actions = el("div", "showcase-actions");
+    const notice = el("small", "showcase-notice");
+    let busy = false;
+    function action(label, step) {
+      const b = el("button", "showcase-" + step, label);
+      b.type = "button";
+      b.onclick = async () => {
+        if (!active() || busy || stage.hidden) return;
+        busy = true;
+        for (const item of actions.children) item.disabled = true;
+        notice.textContent = "正在确认…";
+        try {
+          const result = await display({
+            type: "showcase",
+            screen,
+            step,
+            grant: s.grant,
+          });
+          if (active() && result?.screen === screen) refresh(result);
+        } catch {
+          if (!active()) return;
+          notice.textContent = "结果待核对，请检查网络。";
           refresh();
-          busy=false;
-          for(const item of actions.children)item.disabled=false;
+          busy = false;
+          for (const item of actions.children) item.disabled = false;
         }
       };
       actions.append(b);
     }
-    if(invited){
-      action("同意上台","accept");
-      action("暂不上台","decline");
-    }else action(live?"结束我的展示":"撤回同意","stop");
-    stage.append(actions,notice);
+    if (invited) {
+      action("同意上台", "accept");
+      action("暂不上台", "decline");
+    } else action(live ? "结束我的展示" : "撤回同意", "stop");
+    stage.append(actions, notice);
   }
   box.append(stage);
-  return setTimeout(()=>{
-    stage.hidden=true;
-    if(active())refresh();
-  },s.remainingMs);
+  return setTimeout(() => {
+    stage.hidden = true;
+    if (active()) refresh();
+  }, s.remainingMs);
 }
 
 // Timers are for display only. The business API owns the deadline, identity,
@@ -59,7 +83,10 @@ export function answerBox({ el, state, display, refresh, active }) {
   const status = el("strong", "deadline");
   status.setAttribute("role", "timer");
   box.append(status);
-  const exampleTimer=showExample({el,state,display,refresh,active},box);
+  const exampleTimer = showExample(
+    { el, state, display, refresh, active },
+    box,
+  );
   const { kind, options = [], hint } = quiz.question || {};
   const labels = {
     single: "单选题",

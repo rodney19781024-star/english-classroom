@@ -102,7 +102,7 @@ function backdrop(drawing, { background, slide, picture }) {
 export function paintBoard(svg, lines, options = {}) {
   svg.setAttribute("viewBox", "0 0 1000 560");
   const drawing = document.createDocumentFragment();
-  backdrop(drawing, options);
+  if (!options.inkOnly) backdrop(drawing, options);
   for (const item of lines) {
     const { points, width, color, tool = "pen" } = item;
     const ink = Object.hasOwn(inkColors, color)
@@ -277,14 +277,39 @@ export function laserPoint(svg, laser) {
   svg.append(marker);
   setTimeout(() => marker.remove(), Math.min(laser.remainingMs, 3500));
 }
+// The presenter paints a centered, aspect-fit image on a 1000 x 560 board.
+// Crop the empty margins in board coordinates, before CSS scales the page.
+export function paintFigureInk(svg, lines, width, height) {
+  if (!(width > 0 && height > 0)) return;
+  const scale = Math.min(1000 / width, 560 / height);
+  const w = width * scale, h = height * scale;
+  paintBoard(svg, lines, { inkOnly: true });
+  svg.setAttribute("viewBox", [(1000 - w) / 2, (560 - h) / 2, w, h].join(" "));
+}
+
 export function showBoard(slot, board, options = {}) {
   if (!slot) return;
   const stamp = board?.revision ?? "";
+  const stage = slot.parentElement?.querySelector(".figure-stage");
+  const overlay = stage?.querySelector("svg");
   if (slot.dataset.revision === stamp) {
-    laserPoint(slot.querySelector("svg"), options.laser);
+    laserPoint(overlay ?? slot.querySelector("svg"), options.laser);
     return;
   }
+  overlay?.remove();
   slot.dataset.revision = stamp;
+  if (board?.background?.kind === "figure" && options.slide?.figure) {
+    slot.replaceChildren();
+    slot.hidden = true;
+    // If decoding is pending, studentBoard redraws on classroom-figure.
+    const image = stage?.querySelector("img");
+    if (!image?.naturalWidth) return;
+    const svg = element("svg", { role: "img", "aria-label": "老师展示的板书" });
+    paintFigureInk(svg, board.lines, image.naturalWidth, image.naturalHeight);
+    laserPoint(svg, options.laser);
+    stage.append(svg);
+    return;
+  }
   if (!board?.lines?.length && !board?.background) {
     slot.replaceChildren();
     slot.hidden = true;

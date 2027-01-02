@@ -14,6 +14,11 @@ section{display:flex;flex-direction:column;gap:14px;max-width:1650px;height:100%
 .oral-seat strong{flex:1 1 80px;overflow-wrap:anywhere}
 .oral select{background:var(--panel);color:inherit;font:inherit;border:1px solid var(--sub);min-height:48px;border-radius:9px;padding:8px;max-width:100%}
 .oral-result:not(:empty){padding:8px;border:1px solid var(--sub);border-radius:8px}
+.oral-panel button[aria-pressed="true"],.pace button[aria-pressed="true"]{background:var(--btn);color:white;border-color:var(--btn)}
+.oral-panel .choices[aria-label="选择鼓励对象"]{max-height:32dvh;overflow:auto}
+.award-notice:not([hidden]){position:absolute;z-index:10;top:max(10px,env(safe-area-inset-top));inset-inline:0;margin:auto;width:max-content;max-width:92%;padding:10px 20px;border-radius:16px;pointer-events:none;background:#fff1bf;color:#633406;box-shadow:0 4px 14px #06122544;text-align:center}
+.sheet .pace{gap:7px;flex-wrap:wrap;margin-block:12px}
+.sheet .pace small{color:inherit;font-size:14px}
 .device-check{grid-column:1/-1;display:flex;flex-direction:column;width:min(100%,720px);margin:0 auto;gap:12px;line-height:1.5;overflow:auto;max-height:100%}
 .device-item{display:grid;gap:10px;grid-template-columns:minmax(90px,1fr) minmax(115px,1fr);align-items:center;padding:12px;border:1px solid var(--line);border-radius:12px}
 .device-item :is(p,meter,video){grid-column:1/-1}
@@ -131,8 +136,18 @@ main.presenting article{background:var(--panel);padding:clamp(16px,3vw,48px);lin
 .chalkboard>div:first-child{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px}
 .chalkboard svg{display:block;background:#fff;width:100%;height:auto}
 .chalkboard .magnify svg{width:220%}
-.figure-area img{display:block;width:100%;height:auto}
-.figure-area.magnify img{width:220%;max-width:none}
+.figure-view{width:100%;min-width:0;display:grid;grid-template-columns:minmax(0,1fr);gap:8px}
+.figure-tools{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:6px}
+.figure-tools button{padding:6px 10px;min-width:44px;min-height:44px}
+.figure-caption{display:none;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.figure-stage{position:relative;width:calc(100% * var(--zoom,1));margin:auto}
+.figure-stage>img{display:block;width:100%;max-width:none;height:auto}
+.figure-stage>svg{position:absolute;inset:0;width:100%;height:100%;display:block;pointer-events:none;overflow:hidden}
+.figure-full{position:fixed;inset:0;margin:0;padding:max(8px,env(safe-area-inset-top)) max(8px,env(safe-area-inset-right)) max(8px,env(safe-area-inset-bottom)) max(8px,env(safe-area-inset-left));max-width:none;max-height:none;width:100%;height:100dvh;border:0;color:var(--text);background:var(--panel)}
+.figure-full .figure-view{height:100%;grid-template-rows:auto minmax(0,1fr)}
+.figure-full .figure-area{height:100%;max-height:none;container-type:size;display:flex;overscroll-behavior:contain}
+.figure-full .figure-stage{flex:none;width:calc(min(100cqw,100cqh * var(--ratio)) * var(--zoom));margin:auto}
+@media(min-width:560px){.figure-full .figure-caption{display:block;flex:1;min-width:0}}
 .sheet{text-wrap:pretty;white-space:pre-wrap;overflow-wrap:anywhere;min-width:0}
 .sheet h3{color:var(--sub);font-size:clamp(16px,1.6vw,25px);margin-bottom:16px}
 .sheet .prompt{font-size:clamp(21px,2.4vw,36px);font-weight:500}
@@ -237,6 +252,11 @@ main.presenting article{background:var(--panel);padding:clamp(16px,3vw,48px);lin
  header small{display:block}
  footer>.choices{display:grid;grid-auto-flow:column;grid-auto-columns:1fr}
  footer>.choices button{white-space:normal!important;min-width:0}
+ footer>.choices:has(>button:nth-child(4)) button{padding-inline:4px}
+ footer>.choices:has(>button:nth-child(5)){grid-auto-flow:row;grid-template-columns:repeat(3,minmax(0,1fr))}
+}
+@container student (max-width:374px){
+ footer>.choices:has(>button:nth-child(4)){grid-auto-flow:row;grid-template-columns:repeat(2,minmax(0,1fr))}
 }
 @container student (max-height:540px){
  :host(.learner:not(.compact)) main.presenting{grid-template-columns:clamp(108px,25%,224px) minmax(0,1fr);min-height:154px}

@@ -19,6 +19,7 @@ export function studentBoard({ el, button, slot, root, display, current }) {
   const entry = el("div", "choices");
   slot.after(entry);
   let dialog,
+    entryVersion,
     grant,
     expected,
     draft = [],
@@ -98,7 +99,7 @@ export function studentBoard({ el, button, slot, root, display, current }) {
           });
           if (!valid()) return;
           if (!receipt.write?.submitted) throw Error("unconfirmed");
-          state.write.submitted = true;
+          state.write = receipt.write;
           close();
           show(state);
         } catch {
@@ -173,12 +174,57 @@ export function studentBoard({ el, button, slot, root, display, current }) {
     panel.showModal();
     draw();
   }
+  const verdict = {
+    correct: "写得好",
+    review: "再检查一下",
+    retry: "请订正再交",
+  };
+  function showReview() {
+    const state = current();
+    const feedback = state?.write?.feedback;
+    if (!feedback || state.write.grant !== grant) return;
+    close();
+    const panel = (dialog = el("dialog", "settings student-ink"));
+    panel.setAttribute("aria-label", "老师的批改");
+    const canvas = document.createElementNS(
+      "http://www.w3.org/2000/svg",
+      "svg",
+    );
+    canvas.setAttribute("role", "img");
+    canvas.setAttribute("aria-label", "我的原稿和老师的批注");
+    const actions = el("div", "choices");
+    actions.append(button("返回课堂", close));
+    if (!state.write.submitted)
+      actions.append(button("订正书写", open, "primary"));
+    panel.append(
+      el("h2", "", "老师的批改 · " + verdict[feedback.mark]),
+      el(
+        "p",
+        "",
+        "只有你和老师能看到批注。课堂切换画面或结束邀请后，这里将关闭。",
+      ),
+      canvas,
+      actions,
+    );
+    root.append(panel);
+    panel.showModal();
+    paintBoard(
+      canvas,
+      [...(state.board?.lines || []), ...feedback.original, ...feedback.lines],
+      {
+        slide: state.slide,
+        background: state.board?.background,
+        picture: slot.parentElement?.querySelector(".figure img")?.src,
+      },
+    );
+  }
   function show(state) {
     showBoard(slot, state?.board, { slide: state?.slide, laser: state?.laser });
     const next = state?.write;
     if (grant !== next?.grant || expected !== state?.board?.revision) {
       close();
       draft = [];
+      entryVersion = undefined;
       grant = next?.grant;
       expected = state?.board?.revision;
     }
@@ -186,13 +232,26 @@ export function studentBoard({ el, button, slot, root, display, current }) {
       entry.replaceChildren();
       return;
     }
-    if (next.submitted) {
-      close();
-      entry.replaceChildren(el("strong", "", "板书已交给老师"));
+    const version = [next.grant, next.submitted, next.feedback?.mark].join("/");
+    if (version === entryVersion) return;
+    entryVersion = version;
+    close();
+    if (next.feedback) {
+      const result = el(
+        "strong",
+        "",
+        "老师反馈 · " + verdict[next.feedback.mark],
+      );
+      result.setAttribute("role", "status");
+      entry.replaceChildren(result, button("查看批改", showReview, "primary"));
+      if (!next.submitted) entry.append(button("订正书写", open));
       return;
     }
-    if (!entry.querySelector("button"))
-      entry.replaceChildren(button("接受邀请并书写", open, "primary"));
+    entry.replaceChildren(
+      next.submitted
+        ? el("strong", "", "板书已交给老师")
+        : button("接受邀请并书写", open, "primary"),
+    );
   }
   const figure = () => {
     slot.dataset.revision = "";
@@ -205,6 +264,7 @@ export function studentBoard({ el, button, slot, root, display, current }) {
       slot.parentElement?.removeEventListener("classroom-figure", figure);
       close();
       draft = [];
+      entry.remove();
     },
   };
 }

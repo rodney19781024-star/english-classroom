@@ -34,6 +34,23 @@ export function deviceCheck({ el, button, request, main, header, close }) {
   volume.value = 0;
   volume.setAttribute("aria-label", "本机麦克风音量");
   const stop = (s) => s?.getTracks().forEach((t) => t.stop());
+  const summary = el("strong", "check-progress");
+  summary.setAttribute("role", "status");
+  const confirmed = new Set();
+  function mark(item, ok) {
+    if (closed) return;
+    if (ok) confirmed.add(item);
+    else confirmed.delete(item);
+    const todo = ["摄像头", "麦克风", "扬声器", "课堂网络"].filter(
+      (name) => !confirmed.has(name),
+    );
+    summary.textContent =
+      "本次检测已确认 " +
+      confirmed.size +
+      "/4" +
+      (todo.length ? " · 待检查 " + todo.join("、") : " · 可以结束检测");
+  }
+  mark("", false);
   function row(title, action, run) {
     const wrap = el("div", "device-item");
     const status = el("p", "", "未检测");
@@ -43,6 +60,7 @@ export function deviceCheck({ el, button, request, main, header, close }) {
       try {
         await run(status, go);
       } catch (e) {
+        mark(title, false);
         status.textContent =
           e?.name === "NotAllowedError"
             ? "权限未开启，请在浏览器中允许访问。"
@@ -66,7 +84,7 @@ export function deviceCheck({ el, button, request, main, header, close }) {
     context ??= new Audio();
     return context;
   }
-  panel.append(notice);
+  panel.append(notice, summary);
   const videoRow = row("摄像头", "预览画面", async (status, b) => {
     if (camera) {
       stop(camera);
@@ -97,6 +115,20 @@ export function deviceCheck({ el, button, request, main, header, close }) {
       throw e;
     }
     b.textContent = "停止预览";
+    mark("摄像头", true);
+    stream.getVideoTracks()[0]?.addEventListener(
+      "ended",
+      () => {
+        if (closed || stream !== camera) return;
+        mark("摄像头", false);
+        camera = undefined;
+        preview.srcObject = null;
+        preview.hidden = true;
+        b.textContent = "预览画面";
+        status.textContent = "摄像头已断开，请重新检测。";
+      },
+      { once: true },
+    );
     status.textContent = "画面已打开，请确认位置和清晰度。";
   });
   videoRow.append(preview);
@@ -119,6 +151,18 @@ export function deviceCheck({ el, button, request, main, header, close }) {
       return;
     }
     mic = stream;
+    mark("麦克风", false);
+    stream.getAudioTracks()[0]?.addEventListener(
+      "ended",
+      () => {
+        if (closed || stream !== mic) return;
+        stopMic();
+        mark("麦克风", false);
+        b.textContent = "检测音量";
+        status.textContent = "麦克风已断开，请重新检测。";
+      },
+      { once: true },
+    );
     let analyser;
     try {
       analyser = ctx.createAnalyser();
@@ -136,14 +180,17 @@ export function deviceCheck({ el, button, request, main, header, close }) {
       analyser.getByteTimeDomainData(values);
       const peak = values.reduce((p, n) => Math.max(p, Math.abs(n - 128)), 0);
       volume.value = Math.min(100, peak * 2);
-      if (peak >= 4 && status.textContent !== "检测到声音")
+      if (peak >= 4 && status.textContent !== "检测到声音") {
+        mark("麦克风", true);
         status.textContent = "检测到声音";
+      }
       meterFrame = requestAnimationFrame(update);
     }
     update();
   });
   micRow.append(volume);
   const speaker = row("扬声器", "播放提示音", async (status) => {
+    mark("扬声器", false);
     const ctx = sound();
     await ctx.resume();
     if (closed) return;
@@ -161,6 +208,7 @@ export function deviceCheck({ el, button, request, main, header, close }) {
     no.disabled = false;
   });
   const confirm = (ok) => {
+    mark("扬声器", ok);
     speaker.querySelector("p").textContent = ok
       ? "已确认听到声音"
       : "请检查静音状态、音量与输出设备，再试一次。";
@@ -171,6 +219,7 @@ export function deviceCheck({ el, button, request, main, header, close }) {
   no.disabled = true;
   speaker.append(yes, no);
   row("课堂网络", "测试连接", async (status) => {
+    mark("课堂网络", false);
     const started = performance.now();
     const result = await request({ action: "probe" });
     if (closed) return;
@@ -183,6 +232,7 @@ export function deviceCheck({ el, button, request, main, header, close }) {
           probeTimer = setTimeout(reject, 12000);
         }),
       ]);
+      mark("课堂网络", true);
       status.textContent =
         "媒体服务连接成功，用时 " +
         Math.round(performance.now() - started) +

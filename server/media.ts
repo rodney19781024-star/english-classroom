@@ -255,7 +255,7 @@ export class LessonMedia {
     practice = "",
   ) {
     return this.rpc.updateParticipant(room + "-floor", id, {
-      attributes: { voice, hand: "", turn, inviter, visit, practice },
+      attributes: { voice, hand: "", handAt: "", handTicket: "", turn, inviter, visit, practice },
       permission: {
         canSubscribe: false,
         canPublish: true,
@@ -300,14 +300,14 @@ export class LessonMedia {
       ),
     );
   }
-  async notify(room: string, staff = false, topic = "classroom.display.v1") {
+  async notify(room: string, staff = false, topic = "classroom.display.v1", destinations?:string[]) {
     // Invalidation only. A separate authenticated read determines visibility.
     await this.rpc
       .sendData(
         room + (staff ? "-floor" : "-stage"),
         new Uint8Array([1]),
         DataPacket_Kind.RELIABLE,
-        { topic },
+        { topic, ...(destinations?.length ? {destinationIdentities:destinations} : {}) },
       )
       .catch(() => {});
   }
@@ -323,6 +323,7 @@ export class LessonMedia {
       student: string,
     ) => Promise<string | undefined>,
     practice?: "chorus" | "follow",
+    handTicket?: string,
   ) {
     const floor = room + "-floor";
     const quiet = (id: string) => this.setVoice(room, id, "quiet");
@@ -340,11 +341,9 @@ export class LessonMedia {
       if (command === "invite") {
         const visit = await visitFor?.(seat.identity, target);
         if (!visit) return false;
-        if (practice) {
-          const peer = await this.rpc.getParticipant(floor, target);
-          if (peer.attributes.voice && peer.attributes.voice !== "quiet")
-            return false;
-        }
+        const { attributes } = await this.rpc.getParticipant(floor, target);
+        if (attributes.voice && attributes.voice !== "quiet") return false;
+        if (handTicket && (attributes.hand !== "yes" || attributes.handTicket !== handTicket)) return false;
         await this.setVoice(
           room,
           target,
@@ -360,8 +359,19 @@ export class LessonMedia {
       const id = seat.identity;
       if (target || !allowed.has(id)) return false;
       if (command === "hand" || command === "lower") {
+        const raised = command === "hand";
+        if (raised) {
+          const { attributes } = await this.rpc.getParticipant(floor, id);
+          if (attributes.voice && attributes.voice !== "quiet") return false;
+          // A retry of a successful raise must keep its original place.
+          if (attributes.hand === "yes" && attributes.handTicket) return true;
+        }
         await this.rpc.updateParticipant(floor, id, {
-          attributes: { hand: command === "hand" ? "yes" : "" },
+          attributes: {
+            hand: raised ? "yes" : "",
+            handAt: raised ? String(Date.now()) : "",
+            handTicket: raised ? randomUUID() : "",
+          },
         });
       } else if (command === "accept" || command === "decline") {
         const attributes = (await this.rpc.getParticipant(floor, id))

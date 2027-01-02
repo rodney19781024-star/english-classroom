@@ -2,6 +2,27 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { answerBox } from "../client/quiz.js";
 import { followStudentViewport } from "../client/student-viewport.js";
+import { lessonFigure } from "../client/figure.js";
+
+test("a temporary image error retries only the same live screen, and stale pages stop", async (t) => {
+  t.mock.timers.enable({apis:["setTimeout"]});
+  let current = true;
+  const requests = [], reports = [];
+  const el = () => ({replaceChildren() {}});
+  lessonFigure({
+    el, screen: "s1", button: el, active: () => current,
+    display: async ({screen}) => { requests.push(screen); throw Error("offline"); },
+    report: (status) => reports.push(status),
+  });
+  await Promise.resolve();
+  t.mock.timers.tick(1500);
+  await Promise.resolve();
+  assert.deepEqual(requests, ["s1","s1"]);
+  current=false;
+  t.mock.timers.tick(12000);
+  assert.equal(requests.length,2);
+  assert.deepEqual(reports, []);
+});
 
 function exercise(t, display, remainingMs = 8000, extra = {}) {
   const nodes = new Map();

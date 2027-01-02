@@ -1,8 +1,11 @@
 import { channelRecovery, reportInterruptions } from "./interruption.js";
 import { roomPanel } from "./panel.js";
+import { raisedHands, rollCall } from "./turn-queue.js";
+import { encouragement, paceButtons } from "./encouragement.js";
+import { readingPanel } from "./reading-panel.js";
 import { cameraWatch } from "./video-watch.js";
 import { inputTracks } from "./input-tracks.js";
-import { devicePanel, signalLabel } from "./devices.js";
+import { devicePanel, signalLabel, receivePreference } from "./devices.js";
 import { classVoice } from "./class-voice.js";
 import { practicePanel } from "./practice-panel.js";
 import { deviceCheck, waitingRoom } from "./preflight.js";
@@ -26,6 +29,7 @@ const events = [
   "ParticipantAttributesChanged",
   "ParticipantPermissionsChanged",
   "TrackSubscribed",
+  "TrackPublished",
   "TrackUnsubscribed",
   "TrackMuted",
   "TrackUnmuted",
@@ -105,6 +109,7 @@ export function openClassroom({
     inputs,
     channels = [];
   const nodes = new Map();
+  const receive = receivePreference();
   let layout;
   let info,
     local,
@@ -114,8 +119,8 @@ export function openClassroom({
     busy = false,
     scheduled = false,
     refreshing = false,
-    timer,
-    previousPick;
+    timer;
+  const picks = rollCall();
   let monitorTimer;
   const watch = cameraWatch((warning) => {
     const hint = warning
@@ -188,7 +193,7 @@ export function openClassroom({
       request({ action: "incident", connection: info.connection, category }),
     ).catch(() => {});
   }
-  function command(action, target, turn, practice) {
+  function command(action, target, turn, practice, handTicket) {
     return request({
       action,
       ...(action === "pulse" ? { quality: linkQuality(channels) } : {}),
@@ -196,15 +201,38 @@ export function openClassroom({
       ...(target ? { target } : {}),
       ...(turn ? { turn } : {}),
       ...(practice ? { practice } : {}),
+      ...(handTicket ? { handTicket } : {}),
     });
   }
+  const studentsOnline = () =>
+    [...remote.remoteParticipants.values()].filter((p) =>
+      p.identity.startsWith("s-"),
+    );
   const reading = readingRound({
-    participants: () =>
-      [...remote.remoteParticipants.values()].filter((p) =>
-        p.identity.startsWith("s-"),
-      ),
+    participants: studentsOnline,
     command: (action, id, practice) => manage(action, id, undefined, practice),
     redraw: drawSoon,
+  });
+  const readers = readingPanel({
+    root,
+    el,
+    button,
+    people: () =>
+      studentsOnline().map((p) => ({
+        id: p.identity,
+        name: info.roster?.find((row) => row.id === p.identity)?.name ?? "学员",
+      })),
+    start: (id) => {
+      if (
+        !info.rights?.voice ||
+        !info.classVoice ||
+        paused ||
+        !ready ||
+        practice.active()
+      )
+        throw Error("未授权");
+      return reading.start("reading", id);
+    },
   });
   const speech = classVoice({
     redraw: drawSoon,
@@ -249,6 +277,15 @@ export function openClassroom({
     clockInterval = setInterval(update, 500);
     update();
   }
+  const rewards = encouragement({
+    root,
+    el,
+    button,
+    people: () =>
+      (info?.roster ?? []).filter((p) => remote?.remoteParticipants.has(p.id)),
+    send: (data) =>
+      request({ action: "reward", connection: info.connection, ...data }),
+  });
   const manager = roomTools({
     root,
     el,
@@ -283,6 +320,7 @@ export function openClassroom({
     redraw: drawSoon,
     message,
     info: () => info,
+    online: (id) => !!remote?.remoteParticipants.has(id),
     local: () => local,
     ready: () => ready && !closed && !paused,
     muteMain: async () => {
@@ -373,8 +411,10 @@ export function openClassroom({
     });
   }
   let showing, quizBox;
-  let boardView;
+  const figureView = { full: false, zoom: 1 };
+  let boardView, pace;
   function clearSheet() {
+    pace = undefined;
     boardView?.stop();
     boardView = undefined;
     quizBox?.stop();
@@ -383,6 +423,8 @@ export function openClassroom({
     showing = undefined;
   }
   function dropSlide() {
+    figureView.full = false;
+    figureView.zoom = 1;
     clearSheet();
     screenRequest++;
     screenDirty = false;
@@ -426,7 +468,12 @@ export function openClassroom({
     }
   }
   function invalidated(bytes, participant, kind, topic) {
-    if (!participant && ready && !closed && topic === "classroom.room.v1") {
+    if (
+      !participant &&
+      ready &&
+      !closed &&
+      (topic === "classroom.room.v1" || topic === "classroom.reward.v1")
+    ) {
       if (refreshing) checkAgain = true;
       else void pulse();
       return;
@@ -471,6 +518,13 @@ export function openClassroom({
       );
     }
     updateClock(result.timer);
+    if (info.teacher) {
+      info.canReward = !!result.canReward && !!result.rights?.teaching;
+      if (!info.canReward) rewards.reset();
+    } else if (!info.viewer && Array.isArray(result.rewards)) {
+      info.canRespond = true;
+      rewards.show(result.rewards);
+    }
     if (result.rights && info.teacher) {
       const changed = info.rights?.teaching !== result.rights.teaching;
       info.rights = result.rights;
@@ -516,10 +570,23 @@ export function openClassroom({
       if (published.publicQuestion.hint)
         reading.append(el("span", "word-hint", published.publicQuestion.hint));
     }
-    if (slide.figure) {
+    if (!slide.figure) {
+      figureView.full = false;
+      figureView.zoom = 1;
+    } else {
       const snapshot = published;
       reading.append(
         lessonFigure({
+          view: figureView,
+          report:
+            info.teacher || info.viewer
+              ? undefined
+              : (status) =>
+                  display({
+                    type: "figureLoad",
+                    screen: snapshot.screen,
+                    status,
+                  }).catch(() => {}),
           el,
           button,
           screen: snapshot.screen,
@@ -577,6 +644,22 @@ export function openClassroom({
       );
       reading.append(answer);
     }
+    if (!info.viewer && !info.teacher && info.canRespond) {
+      const snapshot = published;
+      pace = paceButtons({
+        el,
+        button,
+        snapshot,
+        display,
+        active: () =>
+          ready &&
+          !closed &&
+          showing === snapshot &&
+          published?.screen === snapshot.screen,
+        refresh: () => void readDisplay(),
+      });
+      reading.append(pace.controls);
+    }
     return surface;
   }
   let displayVersion;
@@ -596,6 +679,8 @@ export function openClassroom({
   function release() {
     clearTimeout(visitExpiry);
     manager.reset();
+    rewards.reset();
+    readers.close();
     focusId = undefined;
     updateClock(null);
     beforeEntry?.();
@@ -675,12 +760,17 @@ export function openClassroom({
     }
     const video = p?.getTrackPublication(Track.Source.Camera);
     const picture =
-      video?.track && !video.isMuted
-        ? mediaNode(video.track)
-        : keepControl(
+      !self && !info.teacher && receive.active()
+        ? keepControl(
             box.firstElementChild,
-            el("span", "", p ? "摄像头已关闭" : "等待连接"),
-          );
+            el("span", "", "语音优先 · 已暂停接收视频"),
+          )
+        : video?.track && !video.isMuted
+          ? mediaNode(video.track)
+          : keepControl(
+              box.firstElementChild,
+              el("span", "", p ? "摄像头已关闭" : "等待连接"),
+            );
     const caption = el(
       "b",
       "",
@@ -719,13 +809,14 @@ export function openClassroom({
     }
     if (current === inputs) message("");
   }
-  async function manage(action, target, turn, practice) {
+  async function manage(action, target, turn, practice, handTicket) {
     if (paused && !["mute", "muteAll", "decline"].includes(action))
       throw Error("通话尚未恢复，请稍后重试");
     if (busy) throw Error("请等待上一项操作完成");
     busy = true;
     try {
-      const result = await command(action, target, turn, practice);
+      const result = await command(action, target, turn, practice, handTicket);
+      if (action === "invite" && target && !practice) picks.called(target);
       if (result?.partial)
         message("部分学生尚未静音，请再次点击全班静音。", true);
       else if (result?.disconnectPending)
@@ -796,21 +887,26 @@ export function openClassroom({
       throw e;
     }
   }
-  async function callOnStudent() {
+  async function callOnStudent(ticket) {
     // The persistent button must pick from the current class, not its first draw.
     const students = [...remote.remoteParticipants.values()].filter((p) =>
       p.identity.startsWith("s-"),
     );
-    const hands = students.filter((p) => p.attributes.hand === "yes");
-    const list = (hands.length ? hands : students).filter(
-      (p) => !p.attributes.voice || p.attributes.voice === "quiet",
+    const picked = ticket ? raisedHands(students)[0] : picks.pick(students);
+    if (!picked) return message("当前没有可邀请的学生");
+    if (
+      ticket &&
+      (picked.identity !== ticket.identity ||
+        picked.attributes.handTicket !== ticket.handTicket)
+    )
+      return message("举手顺序已更新，请重新选择。");
+    await manage(
+      "invite",
+      picked.identity,
+      undefined,
+      undefined,
+      picked.attributes.handTicket,
     );
-    const pool =
-      list.length > 1 ? list.filter((p) => p.identity !== previousPick) : list;
-    if (!pool.length) return message("当前没有可邀请的学生");
-    const id = pool[Math.floor(Math.random() * pool.length)].identity;
-    await manage("invite", id);
-    previousPick = id;
   }
   function createLayout() {
     const left = el("aside");
@@ -875,6 +971,8 @@ export function openClassroom({
       }
     }
     for (const p of [me, ...people]) {
+      if (!info.teacher && p !== me && !paused)
+        receive.apply(p.trackPublications.values());
       for (const pub of p.trackPublications.values()) {
         if (!pub.track) continue;
         current.add(pub.track);
@@ -888,7 +986,8 @@ export function openClassroom({
         nodes.delete(track);
       }
     const reconnecting = channels.some((r) => r.state !== "connected");
-    const hands = people.filter((p) => p.attributes.hand === "yes");
+    const hands = raisedHands(people);
+    const queue = new Map(hands.map((p, index) => [p, index + 1]));
     const compact = view.compact();
     const docked = view.docked() && info.teacher;
     const text = info.teacher
@@ -925,7 +1024,11 @@ export function openClassroom({
           ? "正在重新连接…"
           : text +
               speaking +
-              (signal === "网络较弱" ? " · 网络较弱" : "") +
+              (signal === "网络较弱"
+                ? info.teacher || receive.active()
+                  ? " · 网络较弱"
+                  : " · 网络较弱，可在设备中开启语音优先"
+                : "") +
               (watching.length ? " · " + watching.join(" · ") : ""),
       ),
     );
@@ -942,7 +1045,9 @@ export function openClassroom({
               if (view.tools()) view.toggleTools();
               drawSoon();
               requestAnimationFrame(() => {
-                const raised = main.querySelector(".card.raised");
+                const raised = main.querySelector(
+                  '.card[data-first-hand="true"]',
+                );
                 raised?.scrollIntoView({ block: "nearest", inline: "nearest" });
                 raised?.querySelector("button")?.focus({ preventScroll: true });
               });
@@ -1025,7 +1130,16 @@ export function openClassroom({
             : round
               ? choice()
               : choice(
-                  button("随机点名", callOnStudent, "", !people.length),
+                  button(
+                    "随机点名",
+                    () => callOnStudent(),
+                    "",
+                    paused ||
+                      people.every(
+                        (p) =>
+                          p.attributes.voice && p.attributes.voice !== "quiet",
+                      ),
+                  ),
                   button(
                     "全班静音",
                     () => manage("muteAll"),
@@ -1040,14 +1154,55 @@ export function openClassroom({
                   ),
                   button(
                     "逐个跟读",
-                    () => reading.start("follow"),
+                    () => reading.start("follow", focusId),
                     "",
                     blocked,
                   ),
-                  ...(info.projection && !compact ? [practice.menu()] : []),
+                  ...(info.classVoice && info.rights?.voice
+                    ? [
+                        button(
+                          "轮流朗读",
+                          () =>
+                            readers.open(
+                              focusId ??
+                                raisedHands(studentsOnline())[0]?.identity,
+                            ),
+                          "",
+                          blocked,
+                        ),
+                      ]
+                    : []),
+                  ...(info.projection ? [practice.menu()] : []),
                 );
+      if (
+        info.rights?.voice !== false &&
+        !round &&
+        !practice.active() &&
+        hands.length
+      ) {
+        const {
+          identity,
+          attributes: { handTicket },
+        } = hands[0];
+        const next =
+          info.roster?.find((row) => row.id === identity)?.name || "学员";
+        const invite = button(
+          "邀请下一位",
+          () => callOnStudent({ identity, handTicket }),
+          "primary",
+          blocked,
+        );
+        invite.dataset.request = handTicket || identity;
+        const label = el(
+          "small",
+          "practice",
+          "轮到 " + next + (blocked ? " · 请先结束当前发言或邀请" : ""),
+        );
+        management.append(invite, label);
+      }
       if (round) {
         const chorus = round.mode === "chorus";
+        const publicReading = round.mode === "reading";
         const id = round.ids[round.index];
         const name = info.roster?.find((row) => row.id === id)?.name ?? "学员";
         const opened = people.filter(
@@ -1056,7 +1211,7 @@ export function openClassroom({
         const label = chorus
           ? "齐读 · 已开麦 " + opened + " / " + round.ids.length
           : id
-            ? "跟读 " +
+            ? (publicReading ? "轮读 " : "跟读 ") +
               (round.index + 1) +
               " / " +
               round.ids.length +
@@ -1067,11 +1222,36 @@ export function openClassroom({
           "small",
           "practice",
           label +
-            (round.skipped ? " · " + round.skipped + " 人未确认邀请" : "") +
+            (round.skipped ? " · " + round.skipped + " 次未能邀请" : "") +
             (round.pending ? " · 邀请中" : ""),
         );
         state.setAttribute("role", "status");
         management.append(state);
+        if (!chorus && id) {
+          const pupil = people.find((p) => p.identity === id);
+          const voice = pupil?.attributes.voice;
+          if (!round.pending)
+            state.append(
+              document.createTextNode(
+                " · " +
+                  (!pupil
+                    ? "已离开"
+                    : voice?.endsWith("invited")
+                      ? "等待确认"
+                      : voice?.endsWith("accepted")
+                        ? "已接受"
+                        : "等待再次邀请"),
+              ),
+            );
+          management.append(
+            button(
+              "再读一次",
+              reading.repeat,
+              "",
+              !pupil || round.pending || round.ending || paused,
+            ),
+          );
+        }
         if (!chorus && round.index + 1 < round.ids.length)
           management.append(
             button(
@@ -1091,6 +1271,10 @@ export function openClassroom({
         );
       }
       if (info.rights) {
+        if (info.canReward)
+          management.append(
+            button("课堂鼓励", rewards.open, "", paused || !people.length),
+          );
         management.append(button("课堂管理", manager.open, "", paused));
         if (focusId)
           management.append(
@@ -1100,10 +1284,17 @@ export function openClassroom({
             }),
           );
       }
-      placeChildren(line, [
-        line.firstElementChild,
-        keepControl(line.children[1], management),
-      ]);
+      // A hand update must not detach a different command under a finger.
+      const bar = line.children[1];
+      if (bar) {
+        const existing = [...bar.children];
+        placeChildren(
+          bar,
+          [...management.children].map(
+            (next) => existing.find((prev) => prev.isEqualNode(next)) ?? next,
+          ),
+        );
+      } else line.append(management);
     }
     if (!people.length)
       entries.push(
@@ -1115,12 +1306,6 @@ export function openClassroom({
             : "教师进入后将在这里显示画面。",
         ),
       );
-    if ((compact || docked) && info.teacher)
-      people.sort(
-        (a, b) =>
-          Number(b.attributes.hand === "yes") -
-          Number(a.attributes.hand === "yes"),
-      );
     for (const p of people) {
       if (!info.teacher) {
         entries.push(tile(p, "授课教师"));
@@ -1130,12 +1315,20 @@ export function openClassroom({
       cards.set(p, card);
       card.classList.toggle("raised", p.attributes.hand === "yes");
       card.classList.toggle("spotlight", p.identity === focusId);
+      // Preserve media nodes and their streams while moving cards visually.
+      card.style.order =
+        p.identity === focusId
+          ? "-10000"
+          : queue.has(p)
+            ? String(queue.get(p) - hands.length - 1)
+            : "";
+      card.dataset.firstHand = String(p === hands[0]);
       const label =
         info.roster?.find((row) => row.id === p.identity)?.name || "学员";
       const picture = tile(
         p,
         label +
-          (p.attributes.hand === "yes" ? " · 举手" : "") +
+          (queue.has(p) ? " · 举手 · 第 " + queue.get(p) + " 位" : "") +
           (["poor", "lost"].includes(p.connectionQuality) ? " · 网络较弱" : ""),
       );
       const voice = p.attributes.voice;
@@ -1208,6 +1401,7 @@ export function openClassroom({
         const writing = focused?.closest(".answer-box");
         const revision = boardSlot?.dataset.revision;
         boardView?.show(published);
+        pace?.update(published.pace);
         if (writing && revision !== boardSlot?.dataset.revision)
           requestAnimationFrame(() => {
             if (root.activeElement === focused)
@@ -1321,7 +1515,9 @@ export function openClassroom({
     let hint = "发言需老师邀请并由你确认。摄像头只给老师看。";
     if (info.teacher)
       hint = round
-        ? "跟读和齐读由学生确认开麦，只有老师能听见。"
+        ? round.mode === "reading"
+          ? "学生同意后全班可听见朗读。点击下一位先结束当前发言。"
+          : "跟读和齐读由学生确认开麦，只有老师能听见。"
         : info.classVoice
           ? "邀请发言仅老师听见。向全班发言只公开声音。"
           : "学生只接收授课端的音视频。";
@@ -1651,6 +1847,7 @@ export function openClassroom({
         changed: drawSoon,
       });
       devices = devicePanel({
+        preference: info.teacher ? undefined : receive,
         root,
         el,
         button,

@@ -18,6 +18,48 @@ function setup(send = () => ({})) {
   });
   return { round, people, calls };
 }
+test("public reading rotates from the chosen pupil, renews consent on repeat and stops on partial mute", async () => {
+  let pending = false;
+  const { round, calls, people } = setup((op) =>
+    op === "mute" ? { disconnectPending: pending } : {},
+  );
+  await round.start("reading", "b");
+  expectOrder();
+  function expectOrder() {
+    assert.deepEqual(round.state().ids, ["b", "c", "a"]);
+  }
+  assert.deepEqual(calls[0], ["inviteClass", "b"]);
+  pending = true;
+  await assert.rejects(round.next());
+  assert.equal(round.state().index, 0);
+  assert.equal(calls.length, 2);
+  pending = false;
+  await round.repeat();
+  assert.deepEqual(calls.slice(-2), [
+    ["mute", "b"],
+    ["inviteClass", "b"],
+  ]);
+  assert.equal(round.state().index, 0);
+  people.splice(2, 1);
+  await round.next();
+  assert.deepEqual(calls.at(-1), ["inviteClass", "a"]);
+  assert.equal(round.state().skipped, 1);
+  await round.end();
+  assert.equal(round.state(), undefined);
+});
+test("repeat private follow-up does not invite a replacement and rejects an obsolete starting identity", async () => {
+  const { round, calls, people } = setup();
+  assert.throws(() => round.start("reading", "missing"));
+  await round.start("follow");
+  await round.repeat();
+  assert.deepEqual(calls.slice(-2), [
+    ["mute", "a"],
+    ["invite", "a", "follow"],
+  ]);
+  people[0] = { identity: "replacement", attributes: {} };
+  await assert.rejects(round.repeat());
+  assert.equal(calls.length, 3);
+});
 test("chorus stops queued invitations and waits for in-flight invitation before mute", async () => {
   const gate = Promise.withResolvers();
   const { round, calls } = setup((op) => (op === "invite" ? gate.promise : {}));
